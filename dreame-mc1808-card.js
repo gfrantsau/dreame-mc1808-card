@@ -1,5 +1,5 @@
 /*!
-Dreame MC1808 Card v3.0.1 — Lovelace card for "Dreame MC1808 Local"
+Dreame MC1808 Card v3.0.3 — Lovelace card for "Dreame MC1808 Local"
 https://github.com/gfrantsau/dreame-mc1808-local
 
 v3.0.1
@@ -14,9 +14,13 @@ v3.0.1
 • Header tiles now show the current / previous run (time, area). The lifetime
   "Cleanings" tile is gone; lifetime totals live on the Care tab.
 • Manual hint copy corrected.
+v3.0.3
+• Settings tab: DND time pickers rebuilt — native appearance removed, flex-wrap
+  layout with min-width:0 so the fields never overlap or overflow the card on
+  narrow/mobile screens.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.0.2';
+const CARD_VERSION = '3.0.3';
 
 const HDR_H = 166;
 const TABS_H = 42;
@@ -424,10 +428,12 @@ ha-icon{--mdc-icon-size:20px;display:inline-flex}
 .tg{position:relative;flex:none;width:46px;height:27px;border-radius:14px;background:color-mix(in srgb,var(--ink) 22%,transparent);transition:background .2s}
 .tg::after{content:'';position:absolute;top:3px;left:3px;width:21px;height:21px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35);transition:transform .2s}
 .tg.on{background:var(--acc)} .tg.on::after{transform:translateX(19px)}
-.times{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
-.times label{min-width:0;font-size:10.5px;color:var(--ink2);text-transform:uppercase;letter-spacing:.55px;display:grid;gap:5px}
-.times input{font:inherit;padding:9px 8px;border-radius:11px;border:1px solid var(--line);background:color-mix(in srgb,var(--ink) 5%,transparent);color:var(--ink);font-size:clamp(13px,4vw,15px);width:100%;max-width:100%;min-width:0;box-sizing:border-box;overflow:hidden}
-@media(max-width:360px){.times{grid-template-columns:minmax(0,1fr)}}
+.times{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;margin-top:12px}
+.times label{flex:1 1 110px;min-width:0;font-size:10.5px;color:var(--ink2);text-transform:uppercase;letter-spacing:.55px;display:flex;flex-direction:column;gap:5px}
+.times input[type=time]{-webkit-appearance:none;appearance:none;font:inherit;padding:9px 8px;border-radius:11px;border:1px solid var(--line);background:color-mix(in srgb,var(--ink) 5%,transparent);color:var(--ink);font-size:clamp(13px,4vw,15px);width:100%;max-width:100%;min-width:0;box-sizing:border-box;overflow:hidden;text-overflow:ellipsis}
+.times input[type=time]::-webkit-calendar-picker-indicator{display:none}
+.times input[type=time]::-webkit-datetime-edit{white-space:nowrap;overflow:hidden}
+.times input[type=time]::-webkit-datetime-edit-fields-wrapper{padding:0}
 .slidebox{display:flex;align-items:center;gap:10px;margin-top:12px}
 .slidebox input[type=range]{flex:1;accent-color:var(--acc)}
 .slidebox b{width:46px;text-align:right;font-size:14px}
