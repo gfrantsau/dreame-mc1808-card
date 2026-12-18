@@ -20,7 +20,7 @@ v3.0.3
   narrow/mobile screens.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.0.5';
+const CARD_VERSION = '3.0.6';
 
 const HDR_H = 166;
 const TABS_H = 42;
@@ -313,12 +313,12 @@ ha-icon{--mdc-icon-size:20px;display:inline-flex}
 .barrow small{flex:none;font-size:10.5px;color:var(--ink2);letter-spacing:.3px}
 
 .tabs{height:var(--tabs-h);display:flex;gap:4px;padding:0 12px;border-bottom:1px solid var(--line)}
-.tab{position:relative;flex:0 1 auto;min-width:0;font-size:13.5px;font-weight:550;color:var(--ink2);display:inline-flex;gap:6px;justify-content:center;align-items:center;padding:0 10px;white-space:nowrap}
+.tab{position:relative;flex:1 1 0;min-width:0;font-size:13.5px;font-weight:550;color:var(--ink2);display:inline-flex;gap:6px;justify-content:center;align-items:center;padding:0 4px;white-space:nowrap}
 .tab ha-icon{--mdc-icon-size:18px;flex:none}
-.tab span{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.tab .tlbl{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .tab.on{color:var(--acc)}
-.tab.on::after{content:'';position:absolute;left:10px;right:10px;bottom:-1px;height:3px;border-radius:3px 3px 0 0;background:var(--acc)}
-@media (max-width:400px){.tab{font-size:12px;gap:4px;padding:0 7px}.tab ha-icon{--mdc-icon-size:16px}.tab.on::after{left:7px;right:7px}}
+.tab.on::after{content:'';position:absolute;left:50%;transform:translateX(-50%);bottom:-1px;width:min(calc(100% - 12px),calc(var(--tw,100px) + 12px));max-width:100%;height:3px;border-radius:3px 3px 0 0;background:var(--acc)}
+@media (max-width:400px){.tabs{padding:0 8px;gap:2px}.tab{font-size:12px;gap:4px}.tab ha-icon{--mdc-icon-size:16px}}
 
 #body{height:var(--body-h);position:relative}
 .pane{height:100%;padding:var(--pad) 12px}
@@ -514,9 +514,17 @@ class DreameMc1808Card extends HTMLElement {
   }
   getGridOptions() { return { columns: 12, min_columns: 6, rows: 'auto' }; }
 
-  connectedCallback() { this._tick = setInterval(() => this._render(), 15000); }
+  connectedCallback() {
+    this._tick = setInterval(() => this._render(), 15000);
+    if (typeof ResizeObserver !== 'undefined') {
+      this._tabsRO = new ResizeObserver(() => this._syncTabUnderline());
+      const t = this.shadowRoot?.getElementById('tabs');
+      if (t) this._tabsRO.observe(t);
+    }
+  }
   disconnectedCallback() {
     clearInterval(this._tick);
+    this._tabsRO?.disconnect(); this._tabsRO = null;
     this._stopHold(false);
     this._exitRemote();
     this._stopPosAnim();
@@ -676,6 +684,10 @@ class DreameMc1808Card extends HTMLElement {
     sr.addEventListener('contextmenu', (e) => { if (e.target.closest?.('[data-hold]')) e.preventDefault(); });
     this._built = true;
     this._cache = {};
+    if (this._tabsRO) {
+      const t = this.shadowRoot.getElementById('tabs');
+      if (t) this._tabsRO.observe(t);
+    }
   }
   _set(id, html) {
     if (this._cache[id] === html) return false;
@@ -701,8 +713,12 @@ class DreameMc1808Card extends HTMLElement {
     this.style.setProperty('--pri', state === 'error' || STATE_COLOR[state] === '#8a94a6' ? '#4c8dff' : STATE_COLOR[state]);
     root.classList.toggle('off', state === 'unavailable');
     this._set('hdr', this._htmlHeader(state));
-    this._set('tabs', this._htmlTabs());
     const tab = this._ui.tab;
+    const tabsChanged = this._set('tabs', this._htmlTabs());
+    if (tabsChanged) {
+      // underline width depends on rendered label metrics; measure after layout
+      requestAnimationFrame(() => this._syncTabUnderline());
+    }
     this.shadowRoot.getElementById('p-clean').hidden = tab !== 'clean';
     this.shadowRoot.getElementById('p-other').hidden = tab === 'clean';
     if (tab === 'clean') {
@@ -716,10 +732,7 @@ class DreameMc1808Card extends HTMLElement {
       this._syncMap();
     } else {
       const html = tab === 'care' ? this._htmlCare() : tab === 'settings' ? this._htmlSettings() : this._htmlManual();
-      if (this._set('p-other', html)) {
-        const p = this.shadowRoot.getElementById('p-other');
-        p.classList.remove('fade'); void p.offsetWidth; p.classList.add('fade');
-      }
+      this._set('p-other', html);
       this._teardownMap();
     }
   }
@@ -790,7 +803,15 @@ class DreameMc1808Card extends HTMLElement {
   _htmlTabs() {
     const tabs = [['clean', 'mdi:broom'], ['care', 'mdi:wrench-clock'], ['settings', 'mdi:cog'], ['manual', 'mdi:gamepad-variant']]
       .filter(([k]) => k !== 'manual' || this._cfg.show_manual !== false);
-    return tabs.map(([k, ic]) => `<button class="tab ${this._ui.tab === k ? 'on' : ''}" data-a="tab" data-v="${k}"><ha-icon icon="${ic}"></ha-icon><span>${esc(this.t('tab_' + k))}</span></button>`).join('');
+    return tabs.map(([k, ic]) => `<button class="tab ${this._ui.tab === k ? 'on' : ''}" data-a="tab" data-v="${k}"><ha-icon icon="${ic}"></ha-icon><span class="tlbl">${esc(this.t('tab_' + k))}</span></button>`).join('');
+  }
+  _syncTabUnderline() {
+    const sr = this.shadowRoot;
+    if (!sr) return;
+    sr.querySelectorAll('.tab').forEach((b) => {
+      const lbl = b.querySelector('.tlbl');
+      if (lbl) b.style.setProperty('--tw', Math.ceil(lbl.scrollWidth) + 'px');
+    });
   }
 
   _htmlModes() {
