@@ -1,0 +1,6 @@
+{
+  "name": "Dreame MC1808 Card",
+  "render_readme": true,
+  "filename": "dreame-mc1808-card.js",
+  "homeassistant": "2023.5.0"
+}

@@ -1,0 +1,4 @@
+node_modules/
+.hacs
+*.pyc
+.DS_Store
