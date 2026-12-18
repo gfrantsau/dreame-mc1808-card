@@ -20,7 +20,7 @@ v3.0.3
   narrow/mobile screens.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.0.3';
+const CARD_VERSION = '3.0.5';
 
 const HDR_H = 166;
 const TABS_H = 42;
@@ -313,10 +313,12 @@ ha-icon{--mdc-icon-size:20px;display:inline-flex}
 .barrow small{flex:none;font-size:10.5px;color:var(--ink2);letter-spacing:.3px}
 
 .tabs{height:var(--tabs-h);display:flex;gap:4px;padding:0 12px;border-bottom:1px solid var(--line)}
-.tab{position:relative;flex:1;font-size:13.5px;font-weight:550;color:var(--ink2);display:flex;gap:6px;justify-content:center;align-items:center}
-.tab ha-icon{--mdc-icon-size:18px}
+.tab{position:relative;flex:0 1 auto;min-width:0;font-size:13.5px;font-weight:550;color:var(--ink2);display:inline-flex;gap:6px;justify-content:center;align-items:center;padding:0 10px;white-space:nowrap}
+.tab ha-icon{--mdc-icon-size:18px;flex:none}
+.tab span{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .tab.on{color:var(--acc)}
-.tab.on::after{content:'';position:absolute;left:16%;right:16%;bottom:-1px;height:3px;border-radius:3px 3px 0 0;background:var(--acc)}
+.tab.on::after{content:'';position:absolute;left:10px;right:10px;bottom:-1px;height:3px;border-radius:3px 3px 0 0;background:var(--acc)}
+@media (max-width:400px){.tab{font-size:12px;gap:4px;padding:0 7px}.tab ha-icon{--mdc-icon-size:16px}.tab.on::after{left:7px;right:7px}}
 
 #body{height:var(--body-h);position:relative}
 .pane{height:100%;padding:var(--pad) 12px}
@@ -788,7 +790,7 @@ class DreameMc1808Card extends HTMLElement {
   _htmlTabs() {
     const tabs = [['clean', 'mdi:broom'], ['care', 'mdi:wrench-clock'], ['settings', 'mdi:cog'], ['manual', 'mdi:gamepad-variant']]
       .filter(([k]) => k !== 'manual' || this._cfg.show_manual !== false);
-    return tabs.map(([k, ic]) => `<button class="tab ${this._ui.tab === k ? 'on' : ''}" data-a="tab" data-v="${k}"><ha-icon icon="${ic}"></ha-icon>${esc(this.t('tab_' + k))}</button>`).join('');
+    return tabs.map(([k, ic]) => `<button class="tab ${this._ui.tab === k ? 'on' : ''}" data-a="tab" data-v="${k}"><ha-icon icon="${ic}"></ha-icon><span>${esc(this.t('tab_' + k))}</span></button>`).join('');
   }
 
   _htmlModes() {
