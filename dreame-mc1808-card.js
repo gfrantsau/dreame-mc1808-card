@@ -425,8 +425,8 @@ ha-icon{--mdc-icon-size:20px;display:inline-flex}
 .tg::after{content:'';position:absolute;top:3px;left:3px;width:21px;height:21px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35);transition:transform .2s}
 .tg.on{background:var(--acc)} .tg.on::after{transform:translateX(19px)}
 .times{display:flex;gap:10px;margin-top:12px}
-.times label{flex:1;font-size:10.5px;color:var(--ink2);text-transform:uppercase;letter-spacing:.55px;display:grid;gap:5px}
-.times input{font:inherit;padding:9px 10px;border-radius:11px;border:1px solid var(--line);background:color-mix(in srgb,var(--ink) 5%,transparent);color:var(--ink);font-size:15px;width:100%}
+.times label{flex:1 1 0;min-width:0;font-size:10.5px;color:var(--ink2);text-transform:uppercase;letter-spacing:.55px;display:grid;gap:5px}
+.times input{font:inherit;padding:9px 10px;border-radius:11px;border:1px solid var(--line);background:color-mix(in srgb,var(--ink) 5%,transparent);color:var(--ink);font-size:15px;width:100%;max-width:100%;box-sizing:border-box;min-width:0}
 .slidebox{display:flex;align-items:center;gap:10px;margin-top:12px}
 .slidebox input[type=range]{flex:1;accent-color:var(--acc)}
 .slidebox b{width:46px;text-align:right;font-size:14px}
