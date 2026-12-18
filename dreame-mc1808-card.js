@@ -1,0 +1,1780 @@
+/*!
+Dreame MC1808 Card v3.0.0 — Lovelace card for "Dreame MC1808 Local"
+https://github.com/gfrantsau/dreame-mc1808-local
+
+v3.0.0
+• Robot position fixed: the vacuum→pixel transform is re-fitted from the room
+  colour regions actually found in the raster (self-calibration), scored against
+  the calibration transform, and validated. Positions that fall outside the plan
+  are never clamped into a corner — they are rejected and the last valid fix is
+  kept. While docked, the robot is drawn on the dock. A detected robot sprite in
+  the raster is used as a fallback fix.
+• The map is auto-cropped to the explored floor, so a partial map fills the frame
+  instead of hugging one edge.
+• Header tiles now show the current / previous run (time, area). The lifetime
+  "Cleanings" tile is gone; lifetime totals live on the Care tab.
+• Manual hint copy corrected.
+No build step, no dependencies.
+*/
+const CARD_VERSION = '3.0.0';
+
+const HDR_H = 166;
+const TABS_H = 42;
+const CLEAN_FIXED = 384;
+const DEFAULT_MAP_H = 240;
+
+const MAP_OUTSIDE = [19, 87, 148];
+const SURF_A = [15, 21, 35];
+const SURF_B = [27, 37, 60];
+const GRID_COL = [74, 100, 146];
+const WALL_COL = [168, 196, 232];
+
+const ROOM_COLORS = [
+  null,
+  [240, 178, 122], [133, 193, 233], [217, 136, 128], [52, 152, 219], [205, 97, 85],
+  [243, 156, 18], [88, 214, 141], [245, 176, 65], [252, 212, 81], [72, 201, 176],
+  [84, 153, 199], [133, 193, 233], [245, 176, 65], [82, 190, 128], [72, 201, 176],
+  [165, 105, 189], [240, 178, 122], [133, 193, 233], [217, 136, 128], [52, 152, 219],
+  [205, 97, 85], [243, 156, 18], [88, 214, 141], [245, 176, 65], [252, 212, 81],
+  [72, 201, 176], [84, 153, 199], [133, 193, 233], [245, 176, 65], [82, 190, 128],
+  [72, 201, 176], [165, 105, 189], [240, 178, 122],
+];
+const roomColor = (id) => {
+  let n = Number(id);
+  if (!Number.isFinite(n) || n < 1) return null;
+  if (n > 32) n = ((n - 1) % 32) + 1;
+  return ROOM_COLORS[n];
+};
+
+const ENT = {
+  battery: ['sensor', 'Battery'],
+  charging: ['sensor', 'Charging state'],
+  opmode: ['sensor', 'Operating mode'],
+  clean_time: ['sensor', 'Cleaning time'],
+  clean_area: ['sensor', 'Cleaning area'],
+  progress: ['sensor', 'Cleaning progress'],
+  total_time: ['sensor', 'Total cleaning time'],
+  total_count: ['sensor', 'Total cleaning count'],
+  total_area: ['sensor', 'Total cleaning area'],
+  life_main: ['sensor', 'Main brush life'],
+  life_side: ['sensor', 'Side brush life'],
+  life_filter: ['sensor', 'Filter life'],
+  left_main: ['sensor', 'Main brush remaining time'],
+  left_side: ['sensor', 'Side brush remaining time'],
+  left_filter: ['sensor', 'Filter remaining time'],
+  fault: ['sensor', 'Fault code'],
+  warn: ['sensor', 'Warning code'],
+  map_updated: ['sensor', 'Map last update'],
+  map_error: ['sensor', 'Map error'],
+  image: ['image', 'Map'],
+  water: ['select', 'Water level'],
+  volume: ['number', 'Volume'],
+  room_repeats: ['number', 'Room repeats'],
+  zone_repeats: ['number', 'Zone repeats'],
+  dnd: ['switch', 'Do not disturb'],
+  save_map: ['switch', 'Save map mode'],
+  dnd_start: ['time', 'DND start time'],
+  dnd_stop: ['time', 'DND stop time'],
+  b_refresh_map: ['button', 'Refresh map'],
+  b_sound: ['button', 'Play test sound'],
+  b_reset_main: ['button', 'Reset main brush'],
+  b_reset_side: ['button', 'Reset side brush'],
+  b_reset_filter: ['button', 'Reset filter'],
+};
+
+const STATE_COLOR = {
+  cleaning: '#22c58b', returning: '#f5a524', paused: '#f5a524', docked: '#4c8dff',
+  idle: '#8a94a6', error: '#ff5c5c', unavailable: '#8a94a6', unknown: '#8a94a6',
+};
+const STATE_RGB = {
+  cleaning: [34, 197, 139], returning: [245, 165, 36], paused: [245, 165, 36],
+  docked: [76, 141, 255], idle: [138, 148, 166], error: [255, 92, 92],
+  unavailable: [138, 148, 166], unknown: [138, 148, 166],
+};
+
+const MANUAL_BASE = {
+  forward: { velocity: 200, rotation: 0 },
+  back: { velocity: -200, rotation: 0 },
+  left: { velocity: 60, rotation: -120 },
+  right: { velocity: 60, rotation: 120 },
+  spin_l: { velocity: 0, rotation: -140 },
+  spin_r: { velocity: 0, rotation: 140 },
+};
+const SPEEDS = [['slow', 0.55], ['normal', 1], ['fast', 1.45]];
+
+const I18N = {
+  ru: {
+    tab_clean: 'Уборка', tab_care: 'Уход', tab_settings: 'Настройки', tab_manual: 'Ручное',
+    mode_all: 'Весь дом', mode_rooms: 'Комнаты', mode_zone: 'Зона',
+    st_cleaning: 'Уборка', st_docked: 'На базе', st_idle: 'Ожидает', st_paused: 'Пауза',
+    st_returning: 'Едет на базу', st_error: 'Ошибка', st_unavailable: 'Недоступен', st_unknown: 'Нет данных',
+    charging: 'Заряжается', charged: 'Заряжен', going_charge: 'Едет заряжаться',
+    suction: 'Мощность', water: 'Вода', repeats: 'Проходов', repeats_na: 'для комнат и зон',
+    fan: { Silent: 'Тихий', Standard: 'Стандарт', Strong: 'Сильный', Turbo: 'Турбо' },
+    wl: { Low: 'Мало', Medium: 'Средне', High: 'Много' },
+    start_all: 'Начать уборку', start_rooms: 'Убрать комнаты', start_zone: 'Убрать зону',
+    resume: 'Продолжить', pause: 'Пауза', stop: 'Стоп', home: 'На базу', locate: 'Найти',
+    hint_rooms: 'Нажимайте комнаты — порядок выбора = порядок уборки',
+    hint_zone: 'Проведите по карте, чтобы выделить зону',
+    hint_all: 'Контур помещения, траектория и положение робота',
+    pick_rooms: 'Выберите комнаты', draw_zone: 'Нарисуйте зону',
+    all: 'Все', clear: 'Сбросить', room: 'Комната',
+    no_map: 'Карта ещё не получена', no_map_sub: 'Обычно около минуты после запуска',
+    map_updated: 'Карта', refresh_map: 'Обновить карту', ago: 'назад', just_now: 'только что',
+    live: 'LIVE', mapping: 'Картирование', min: 'мин', hr: 'ч', m2: 'м²',
+    time: 'Время', area: 'Площадь', progress: 'Прогресс',
+    now_run: 'Текущая уборка', last_run: 'Последняя уборка', on_dock: 'На базе',
+    pos_live: 'позиция по карте', pos_dock: 'на базе', pos_stale: 'позиция уточняется',
+    consumables: 'Расходники', main_brush: 'Основная щётка', side_brush: 'Боковая щётка', filter: 'Фильтр',
+    left: 'осталось', reset: 'Сбросить', reset_confirm: 'Точно?',
+    totals: 'За всё время', total_area: 'Площадь', total_time: 'Время', total_count: 'Уборок',
+    wear: 'Общий износ', wear_hint: 'Средний остаток ресурса расходников',
+    care_note: 'Сбрасывайте ресурс только после реальной замены или очистки — иначе счётчик соврёт.',
+    dnd: 'Не беспокоить', dnd_hint: 'Робот не начнёт уборку по расписанию', dnd_from: 'С', dnd_to: 'До',
+    volume: 'Громкость', volume_hint: 'Голосовые оповещения робота', test_sound: 'Проверить звук',
+    save_map: 'Сохранение карты', save_map_hint: 'Карта сохраняется после уборки',
+    map: 'Карта', rooms_found: 'комнат', map_error: 'Ошибка карты', map_diag: 'Диагностика карты',
+    manual_hint: 'Робот движется, пока вы удерживаете кнопку',
+    manual_active: 'Ручной режим активен', manual_exit: 'Выйти из ручного режима',
+    speed: 'Скорость', spd_slow: 'Медленно', spd_normal: 'Обычно', spd_fast: 'Быстро',
+    spin_l: 'Разворот влево', spin_r: 'Разворот вправо',
+    fault: 'Неисправность', warning: 'Предупреждение',
+    started: 'Команда отправлена', need_rooms: 'Выберите хотя бы одну комнату', need_zone: 'Сначала нарисуйте зону',
+    need_map: 'Для выбора комнат и зон нужна карта',
+    not_found: 'Не найден пылесос Dreame MC1808. Укажите entity в настройках карты.',
+    zone: 'Зона', selected: 'Выбрано', dock: 'База',
+    modes: {
+      'Idle': 'Ожидание', 'Paused': 'Пауза', 'Auto clean': 'Авто-уборка', 'Back home': 'Возврат на базу',
+      'Partial clean': 'Частичная уборка', 'Follow wall': 'Вдоль стен', 'Charging': 'Зарядка',
+      'Firmware update': 'Обновление прошивки', 'Remote control': 'Ручное управление', 'Sleep': 'Сон',
+      'Standby': 'Ожидание', 'Room clean': 'Уборка комнат', 'Zone clean': 'Уборка зоны',
+      'Spot clean': 'Точечная уборка', 'Fast mapping': 'Быстрое картирование', 'Error report': 'Ошибка',
+    },
+    faults: {
+      'Drop': 'Падение', 'Cliff': 'Датчик обрыва', 'Bumper': 'Бампер', 'Gesture': 'Датчик наклона',
+      'Bumper repeat': 'Бампер (повтор)', 'Drop repeat': 'Падение (повтор)', 'Optical flow': 'Оптический датчик',
+      'Dust box missing': 'Нет пылесборника', 'No dust box': 'Нет пылесборника',
+      'Tank box missing': 'Нет бака для воды', 'No tank box': 'Нет бака для воды',
+      'Water box empty': 'Нет воды в баке', 'Box full': 'Пылесборник полон', 'Main brush': 'Основная щётка',
+      'Side brush': 'Боковая щётка', 'Fan': 'Вентилятор', 'Left wheel motor': 'Левое колесо',
+      'Right wheel motor': 'Правое колесо', 'Turn suffocate': 'Застрял при повороте',
+      'Forward suffocate': 'Застрял при движении', 'Charger': 'Зарядная станция', 'Low battery': 'Низкий заряд',
+      'Charging fault': 'Ошибка зарядки', 'Battery percentage': 'Ошибка уровня заряда', 'Heartbeat': 'Нет связи с модулем',
+      'Camera occlusion': 'Камера закрыта', 'Camera fault': 'Ошибка камеры', 'Battery event': 'Событие батареи',
+      'Forward-looking': 'Передний датчик', 'Gyroscope': 'Гироскоп',
+    },
+  },
+  en: {
+    tab_clean: 'Clean', tab_care: 'Care', tab_settings: 'Settings', tab_manual: 'Manual',
+    mode_all: 'Whole home', mode_rooms: 'Rooms', mode_zone: 'Zone',
+    st_cleaning: 'Cleaning', st_docked: 'Docked', st_idle: 'Idle', st_paused: 'Paused',
+    st_returning: 'Returning', st_error: 'Error', st_unavailable: 'Unavailable', st_unknown: 'No data',
+    charging: 'Charging', charged: 'Charged', going_charge: 'Going to charge',
+    suction: 'Suction', water: 'Water', repeats: 'Passes', repeats_na: 'rooms & zones',
+    fan: { Silent: 'Quiet', Standard: 'Standard', Strong: 'Strong', Turbo: 'Turbo' },
+    wl: { Low: 'Low', Medium: 'Medium', High: 'High' },
+    start_all: 'Start cleaning', start_rooms: 'Clean rooms', start_zone: 'Clean zone',
+    resume: 'Resume', pause: 'Pause', stop: 'Stop', home: 'Dock', locate: 'Locate',
+    hint_rooms: 'Tap rooms — selection order is the cleaning order',
+    hint_zone: 'Drag on the map to draw a zone',
+    hint_all: 'Floor outline, sweep path and robot position',
+    pick_rooms: 'Select rooms', draw_zone: 'Draw a zone',
+    all: 'All', clear: 'Clear', room: 'Room',
+    no_map: 'Map not received yet', no_map_sub: 'Usually about a minute after startup',
+    map_updated: 'Map', refresh_map: 'Refresh map', ago: 'ago', just_now: 'just now',
+    live: 'LIVE', mapping: 'Mapping', min: 'min', hr: 'h', m2: 'm²',
+    time: 'Time', area: 'Area', progress: 'Progress',
+    now_run: 'Current run', last_run: 'Last run', on_dock: 'On dock',
+    pos_live: 'map fix', pos_dock: 'on dock', pos_stale: 'refining position',
+    consumables: 'Consumables', main_brush: 'Main brush', side_brush: 'Side brush', filter: 'Filter',
+    left: 'left', reset: 'Reset', reset_confirm: 'Sure?',
+    totals: 'All time', total_area: 'Area', total_time: 'Time', total_count: 'Cleanings',
+    wear: 'Overall wear', wear_hint: 'Average remaining consumable life',
+    care_note: 'Reset a counter only after a real replacement or cleaning, otherwise the estimate drifts.',
+    dnd: 'Do not disturb', dnd_hint: 'Scheduled runs are suppressed', dnd_from: 'From', dnd_to: 'To',
+    volume: 'Volume', volume_hint: 'Robot voice announcements', test_sound: 'Test sound',
+    save_map: 'Save map mode', save_map_hint: 'Keep the map after a run',
+    map: 'Map', rooms_found: 'rooms', map_error: 'Map error', map_diag: 'Map diagnostics',
+    manual_hint: 'The robot moves while you hold a button',
+    manual_active: 'Manual mode active', manual_exit: 'Exit manual mode',
+    speed: 'Speed', spd_slow: 'Slow', spd_normal: 'Normal', spd_fast: 'Fast',
+    spin_l: 'Spin left', spin_r: 'Spin right',
+    fault: 'Fault', warning: 'Warning',
+    started: 'Command sent', need_rooms: 'Select at least one room', need_zone: 'Draw a zone first',
+    need_map: 'Room and zone selection needs the map',
+    not_found: 'No Dreame MC1808 vacuum found. Set the entity in the card config.',
+    zone: 'Zone', selected: 'Selected', dock: 'Dock',
+    modes: {}, faults: {},
+  },
+};
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+const isBad = (v) => v === undefined || v === null || v === 'unknown' || v === 'unavailable' || v === '';
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const asXY = (p) => Array.isArray(p) ? [Number(p[0]), Number(p[1])] : [Number(p?.x), Number(p?.y)];
+const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const near = (r, g, b, c, tol) => Math.abs(r - c[0]) <= tol && Math.abs(g - c[1]) <= tol && Math.abs(b - c[2]) <= tol;
+const pack = (r, g, b) => (r << 16) | (g << 8) | b;
+
+function makeTransform(cp) {
+  if (!Array.isArray(cp) || cp.length < 3) return null;
+  try {
+    const P = cp.slice(0, 3).map((c) => ({ v: asXY(c.vacuum), m: asXY(c.map) }));
+    if (P.some((p) => p.v.some((n) => !Number.isFinite(n)) || p.m.some((n) => !Number.isFinite(n)))) return null;
+    const [v0, v1, v2] = P.map((p) => p.v);
+    const [m0, m1, m2] = P.map((p) => p.m);
+    const dv1 = [v1[0] - v0[0], v1[1] - v0[1]];
+    const dv2 = [v2[0] - v0[0], v2[1] - v0[1]];
+    const dm1 = [m1[0] - m0[0], m1[1] - m0[1]];
+    const dm2 = [m2[0] - m0[0], m2[1] - m0[1]];
+    const det = dv1[0] * dv2[1] - dv2[0] * dv1[1];
+    if (!Number.isFinite(det) || Math.abs(det) < 1e-9) return null;
+    const a = (dm1[0] * dv2[1] - dm2[0] * dv1[1]) / det;
+    const b = (-dm1[0] * dv2[0] + dm2[0] * dv1[0]) / det;
+    const c = (dm1[1] * dv2[1] - dm2[1] * dv1[1]) / det;
+    const d = (-dm1[1] * dv2[0] + dm2[1] * dv1[0]) / det;
+    const tx = m0[0] - (a * v0[0] + b * v0[1]);
+    const ty = m0[1] - (c * v0[0] + d * v0[1]);
+    const idet = a * d - b * c;
+    if (!Number.isFinite(idet) || Math.abs(idet) < 1e-12) return null;
+    return {
+      fwd: (x, y) => [a * x + b * y + tx, c * x + d * y + ty],
+      inv: (px, py) => [(d * (px - tx) - b * (py - ty)) / idet, (-c * (px - tx) + a * (py - ty)) / idet],
+    };
+  } catch (e) { return null; }
+}
+
+const STYLES = `
+:host{
+  display:block;
+  --acc:#4c8dff; --pri:#4c8dff;
+  --ok:#22c58b; --warn:#f5a524; --bad:#ff5c5c;
+  --ink:var(--primary-text-color,#e8edf7);
+  --ink2:var(--secondary-text-color,#9aa6bd);
+  --surf:var(--card-background-color,#141a26);
+  --line:var(--divider-color,rgba(255,255,255,.10));
+  --hdr-h:${HDR_H}px; --tabs-h:${TABS_H}px; --map-h:${DEFAULT_MAP_H}px;
+  --body-h:calc(var(--map-h) + ${CLEAN_FIXED}px);
+  --r-foot:14px; --r-seg:40px; --r-ctx:50px; --r-opt:36px; --r-act:48px; --r-sub:40px;
+  --gap:8px; --pad:10px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+ha-card{overflow:hidden;position:relative;border-radius:var(--ha-card-border-radius,18px);
+  background:radial-gradient(120% 90% at 100% 0%, color-mix(in srgb,var(--acc) 10%,transparent), transparent 60%), var(--surf);}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0}
+ha-icon{--mdc-icon-size:20px;display:inline-flex}
+.root{color:var(--ink)}
+.root.off{opacity:.62}
+.scroll{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--acc) 55%,transparent) transparent}
+.scroll::-webkit-scrollbar{width:8px;height:8px}
+.scroll::-webkit-scrollbar-track{background:color-mix(in srgb,var(--ink) 6%,transparent);border-radius:8px}
+.scroll::-webkit-scrollbar-thumb{border-radius:8px;background:color-mix(in srgb,var(--acc) 52%,transparent);border:2px solid transparent;background-clip:padding-box}
+.scroll::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--acc) 78%,transparent);background-clip:padding-box}
+
+.hdr{height:var(--hdr-h);padding:14px 16px 12px;display:flex;flex-direction:column;gap:10px;
+  background:radial-gradient(120% 140% at 0% 0%, color-mix(in srgb,var(--acc) 26%,transparent), transparent 62%);}
+.hrow{height:54px;display:flex;align-items:center;gap:14px;flex:none}
+.avatar{position:relative;flex:none;width:54px;height:54px;border-radius:18px;display:grid;place-items:center;
+  background:color-mix(in srgb,var(--acc) 18%,transparent);color:var(--acc);
+  box-shadow:0 0 0 1px color-mix(in srgb,var(--acc) 34%,transparent) inset}
+.avatar ha-icon{--mdc-icon-size:30px}
+.avatar.live::after{content:'';position:absolute;inset:-5px;border-radius:22px;border:2px solid var(--acc);opacity:0;animation:ring 2.2s ease-out infinite}
+@keyframes ring{0%{transform:scale(.88);opacity:.6}100%{transform:scale(1.14);opacity:0}}
+.title{min-width:0;flex:1}
+.name{font-size:12.5px;color:var(--ink2);letter-spacing:.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.status{font-size:21px;font-weight:650;line-height:1.2;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sub{font-size:12.5px;color:var(--ink2);margin-top:2px;display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden}
+.sub ha-icon{--mdc-icon-size:14px;flex:none}
+.sub.bad{color:var(--bad)} .sub.warn{color:var(--warn)}
+.batt{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:1px}
+.batt .pct{display:flex;align-items:center;gap:2px;font-weight:650;font-size:17px}
+.batt .pct ha-icon{--mdc-icon-size:22px}
+.batt.low .pct{color:var(--bad)} .batt.mid .pct{color:var(--warn)}
+.batt small{font-size:11.5px;color:var(--ink2)}
+.live-stats{height:52px;flex:none;display:flex;gap:8px}
+.stat{flex:1;min-width:0;padding:8px 12px;border-radius:12px;display:flex;align-items:center;gap:10px;
+  background:color-mix(in srgb,var(--ink) 6%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,var(--ink) 5%,transparent) inset}
+.stat .si{flex:none;width:28px;height:28px;border-radius:9px;display:grid;place-items:center;
+  background:color-mix(in srgb,var(--acc) 16%,transparent);color:var(--acc)}
+.stat .si ha-icon{--mdc-icon-size:17px}
+.stat .sv{min-width:0}
+.stat b{display:block;font-size:16px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.15}
+.stat span{display:block;font-size:10.5px;color:var(--ink2);text-transform:uppercase;letter-spacing:.55px}
+.barrow{height:14px;flex:none;display:flex;align-items:center;gap:10px}
+.bar{flex:1;height:4px;border-radius:3px;background:color-mix(in srgb,var(--ink) 10%,transparent);overflow:hidden}
+.bar i{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,color-mix(in srgb,var(--acc) 60%,#fff),var(--acc));transition:width .6s ease}
+.barrow small{flex:none;font-size:10.5px;color:var(--ink2);letter-spacing:.3px}
+
+.tabs{height:var(--tabs-h);display:flex;gap:4px;padding:0 12px;border-bottom:1px solid var(--line)}
+.tab{position:relative;flex:1;font-size:13.5px;font-weight:550;color:var(--ink2);display:flex;gap:6px;justify-content:center;align-items:center}
+.tab ha-icon{--mdc-icon-size:18px}
+.tab.on{color:var(--acc)}
+.tab.on::after{content:'';position:absolute;left:16%;right:16%;bottom:-1px;height:3px;border-radius:3px 3px 0 0;background:var(--acc)}
+
+#body{height:var(--body-h);position:relative}
+.pane{height:100%;padding:var(--pad) 12px}
+#p-clean{display:flex;flex-direction:column;gap:var(--gap)}
+#p-other{overflow-y:auto;overflow-x:hidden}
+.fade{animation:fade .28s ease both}
+@keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+.maparea{flex:1 1 auto;min-height:0;position:relative;border-radius:16px;overflow:hidden;
+  background:linear-gradient(160deg,#0b1020,#121a2c 60%,#0d1424);
+  box-shadow:0 0 0 1px color-mix(in srgb,var(--acc) 16%,transparent) inset, 0 10px 30px -18px #000}
+.maparea::before{content:'';position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(circle at 1px 1px, rgba(255,255,255,.05) 1px, transparent 1.4px) 0 0/18px 18px}
+.mapwrap{position:absolute}
+.mapwrap canvas,.mapwrap svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.mapwrap canvas{filter:drop-shadow(0 0 16px color-mix(in srgb,var(--acc) 24%,transparent))}
+.mapwrap svg{pointer-events:none;overflow:visible}
+.mapwrap.pick{cursor:pointer}
+.mapwrap.draw{cursor:crosshair;touch-action:none}
+.sheen{position:absolute;inset:0;pointer-events:none;border-radius:12px;overflow:hidden}
+.sheen::after{content:'';position:absolute;top:-40%;bottom:-40%;width:38%;
+  background:linear-gradient(100deg,transparent,color-mix(in srgb,var(--acc) 20%,transparent),transparent);
+  animation:sweep 4.6s linear infinite}
+@keyframes sweep{0%{left:-45%}100%{left:115%}}
+.nomap{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;text-align:center;color:var(--ink2);padding:16px}
+.nomap ha-icon{--mdc-icon-size:42px;opacity:.5}
+.nomap b{display:block;margin-top:8px;color:var(--ink);font-weight:600}
+.nomap small{display:block;margin-top:4px;font-size:12px}
+.maptools{position:absolute;top:10px;right:10px;display:flex;gap:6px;z-index:3}
+.badge{display:flex;align-items:center;gap:6px;padding:0 10px;height:32px;border-radius:11px;font-size:10.5px;font-weight:800;letter-spacing:.7px;
+  color:var(--ok);background:rgba(10,15,26,.72);backdrop-filter:blur(8px);box-shadow:0 0 0 1px color-mix(in srgb,var(--ok) 34%,transparent) inset}
+.badge.map{color:var(--warn);box-shadow:0 0 0 1px color-mix(in srgb,var(--warn) 34%,transparent) inset}
+.badge i{width:7px;height:7px;border-radius:50%;background:currentColor;animation:blink 1.2s ease-in-out infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.25}}
+.iconbtn{width:32px;height:32px;border-radius:11px;display:grid;place-items:center;color:#dce6f7;
+  background:rgba(10,15,26,.72);backdrop-filter:blur(8px);box-shadow:0 0 0 1px rgba(255,255,255,.10) inset}
+.iconbtn:disabled{opacity:.4;cursor:default}
+.iconbtn.spin ha-icon{animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.maphint{position:absolute;left:10px;right:10px;bottom:10px;z-index:2;pointer-events:none;display:flex;justify-content:center}
+.maphint span{font-size:11.5px;padding:5px 11px;border-radius:20px;color:#c6d3ea;background:rgba(10,15,26,.74);backdrop-filter:blur(8px)}
+.r-foot{height:var(--r-foot);flex:none;display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--ink2);padding:0 2px;gap:8px}
+.r-foot span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.r-seg{height:var(--r-seg);flex:none}
+.r-ctx{height:var(--r-ctx);flex:none;display:flex;align-items:center;min-width:0}
+.r-opt{height:var(--r-opt);flex:none;display:flex;align-items:center;gap:10px}
+.r-act{height:var(--r-act);flex:none}
+.r-sub{height:var(--r-sub);flex:none;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}
+.r-opt>label{flex:none;width:70px;font-size:11px;color:var(--ink2);text-transform:uppercase;letter-spacing:.55px}
+.r-opt .seg{flex:1}
+.seg{display:flex;padding:3px;gap:2px;border-radius:12px;background:color-mix(in srgb,var(--ink) 7%,transparent);height:100%}
+.seg button{flex:1;min-width:0;padding:0 4px;border-radius:9px;font-size:12.5px;font-weight:550;color:var(--ink2);
+  display:flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap;transition:background .15s,color .15s}
+.seg button ha-icon{--mdc-icon-size:16px}
+.seg button.on{background:color-mix(in srgb,var(--acc) 22%,var(--surf));color:var(--ink);
+  box-shadow:0 0 0 1px color-mix(in srgb,var(--acc) 45%,transparent) inset}
+.seg button:disabled{opacity:.45;cursor:default}
+.chips{display:flex;gap:7px;overflow-x:auto;overflow-y:hidden;width:100%;height:100%;align-items:center;padding-bottom:2px}
+.chip{flex:none;display:flex;align-items:center;gap:7px;padding:6px 12px 6px 8px;border-radius:20px;font-size:12.5px;font-weight:550;
+  background:color-mix(in srgb,var(--ink) 7%,transparent);box-shadow:0 0 0 1px transparent inset;transition:all .15s}
+.chip .dot{width:14px;height:14px;border-radius:50%;display:grid;place-items:center;font-size:9.5px;font-weight:800;color:#0b1020}
+.chip.on{background:color-mix(in srgb,var(--acc) 18%,transparent);box-shadow:0 0 0 1.5px var(--acc) inset}
+.chip.ghost{color:var(--ink2);padding:6px 11px}
+.ctxnote{font-size:12px;color:var(--ink2);display:flex;align-items:center;gap:8px;min-width:0}
+.ctxnote code{font-size:11.5px;color:var(--ink);background:color-mix(in srgb,var(--ink) 8%,transparent);padding:3px 8px;border-radius:8px}
+.stepper{flex:1;display:flex;align-items:center;justify-content:flex-end;gap:6px;height:100%}
+.stepper button{width:32px;height:32px;border-radius:10px;background:color-mix(in srgb,var(--ink) 8%,transparent);display:grid;place-items:center}
+.stepper button:disabled{opacity:.4;cursor:default}
+.stepper b{min-width:30px;text-align:center;font-size:15px}
+.btn{height:100%;width:100%;padding:0 14px;border-radius:13px;display:flex;align-items:center;justify-content:center;gap:8px;
+  font-size:14px;font-weight:650;background:color-mix(in srgb,var(--ink) 8%,transparent);transition:transform .08s,filter .15s}
+.btn:active{transform:scale(.98)}
+.btn.pri{background:linear-gradient(135deg,color-mix(in srgb,var(--pri) 82%,#fff),var(--pri));color:#fff;box-shadow:0 8px 20px -10px var(--pri)}
+.btn.danger{color:var(--bad);box-shadow:0 0 0 1px color-mix(in srgb,var(--bad) 30%,transparent) inset}
+.btn:disabled{opacity:.42;cursor:default;box-shadow:none}
+.btn:not(:disabled):hover{filter:brightness(1.08)}
+
+.grid{display:grid;gap:10px}
+.g3{grid-template-columns:repeat(3,1fr)}
+.g2{grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}
+.sect{font-size:11px;text-transform:uppercase;letter-spacing:.7px;color:var(--ink2);margin:2px 2px 8px;display:flex;align-items:center;gap:8px}
+.sect::after{content:'';flex:1;height:1px;background:var(--line)}
+.block+.block{margin-top:16px}
+.card{border-radius:16px;padding:14px;background:color-mix(in srgb,var(--ink) 5%,transparent);
+  box-shadow:0 0 0 1px color-mix(in srgb,var(--ink) 6%,transparent) inset}
+.gauge{display:flex;flex-direction:column;align-items:center;gap:7px;text-align:center}
+.ring{position:relative;width:70px;height:70px}
+.ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.ring .v{position:absolute;inset:0;display:grid;place-items:center;font-weight:700;font-size:16px}
+.gauge .gn{font-size:12.5px;font-weight:600;line-height:1.2}
+.gauge .gl{font-size:11px;color:var(--ink2);margin-top:-3px;min-height:14px}
+.rbtn{margin-top:2px;font-size:11.5px;font-weight:650;padding:6px 12px;border-radius:10px;background:color-mix(in srgb,var(--ink) 9%,transparent)}
+.rbtn.arm{background:var(--bad);color:#fff}
+.tile{padding:13px;border-radius:14px;background:color-mix(in srgb,var(--ink) 5%,transparent);
+  box-shadow:0 0 0 1px color-mix(in srgb,var(--ink) 6%,transparent) inset}
+.tile b{display:block;font-size:19px;font-weight:700}
+.tile span{font-size:11.5px;color:var(--ink2)}
+.wearbar{height:10px;border-radius:6px;overflow:hidden;display:flex;background:color-mix(in srgb,var(--ink) 9%,transparent)}
+.wearbar i{display:block;height:100%}
+.legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px;font-size:11.5px;color:var(--ink2)}
+.legend span{display:flex;align-items:center;gap:6px}
+.legend i{width:9px;height:9px;border-radius:3px;display:block}
+.note{font-size:12px;color:var(--ink2);line-height:1.5}
+.li{display:flex;align-items:center;gap:12px;min-height:46px}
+.li .ico{flex:none;width:36px;height:36px;border-radius:11px;display:grid;place-items:center;background:color-mix(in srgb,var(--acc) 15%,transparent);color:var(--acc)}
+.li .txt{flex:1;min-width:0}
+.li .txt b{display:block;font-weight:600;font-size:14px}
+.li .txt small{display:block;font-size:11.5px;color:var(--ink2);margin-top:2px}
+.tg{position:relative;flex:none;width:46px;height:27px;border-radius:14px;background:color-mix(in srgb,var(--ink) 22%,transparent);transition:background .2s}
+.tg::after{content:'';position:absolute;top:3px;left:3px;width:21px;height:21px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35);transition:transform .2s}
+.tg.on{background:var(--acc)} .tg.on::after{transform:translateX(19px)}
+.times{display:flex;gap:10px;margin-top:12px}
+.times label{flex:1;font-size:10.5px;color:var(--ink2);text-transform:uppercase;letter-spacing:.55px;display:grid;gap:5px}
+.times input{font:inherit;padding:9px 10px;border-radius:11px;border:1px solid var(--line);background:color-mix(in srgb,var(--ink) 5%,transparent);color:var(--ink);font-size:15px;width:100%}
+.slidebox{display:flex;align-items:center;gap:10px;margin-top:12px}
+.slidebox input[type=range]{flex:1;accent-color:var(--acc)}
+.slidebox b{width:46px;text-align:right;font-size:14px}
+.kv{display:flex;justify-content:space-between;gap:10px;font-size:12.5px;padding:7px 0}
+.kv+.kv{border-top:1px solid var(--line)}
+.kv span{color:var(--ink2)} .kv b{font-weight:600}
+.pad{width:min(260px,100%);margin:0 auto;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,68px);gap:8px}
+.pad button{border-radius:18px;display:grid;place-items:center;background:color-mix(in srgb,var(--ink) 8%,transparent);
+  touch-action:none;user-select:none;-webkit-user-select:none;box-shadow:0 0 0 1px color-mix(in srgb,var(--ink) 6%,transparent) inset}
+.pad button ha-icon{--mdc-icon-size:30px}
+.pad button.down,.pad button:active{background:var(--acc);color:#fff}
+.pad .c{background:transparent;box-shadow:none;pointer-events:none;display:grid;place-items:center;color:var(--ink2)}
+.spinrow{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.spinrow .btn{height:42px}
+.toast{position:absolute;left:50%;bottom:14px;transform:translate(-50%,20px);opacity:0;pointer-events:none;z-index:20;max-width:88%;
+  padding:9px 16px;border-radius:22px;font-size:13px;font-weight:600;background:var(--ink);color:var(--surf);box-shadow:0 8px 24px rgba(0,0,0,.35);transition:all .25s}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.toast.err{background:var(--bad);color:#fff}
+.empty{padding:28px 18px;text-align:center;color:var(--ink2)}
+@media (max-width:420px){
+  .r-opt>label{width:56px;font-size:10px}
+  .seg button{font-size:11.5px}
+  .ring{width:60px;height:60px}
+  .stat{padding:8px 9px;gap:8px}
+}
+`;
+
+class DreameMc1808Card extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: 'open' });
+    this._cfg = null; this._hass = null; this._vid = null;
+    this._ents = {}; this._resolvedAt = 0;
+    this._ui = { tab: 'clean', mode: 'all', sel: [], zone: null, roomRep: null, zoneRep: null, armed: null, mapBusy: false, speed: 'normal' };
+    this._map = null; this._mapKey = null; this._cache = {}; this._built = false;
+    this._toastTimer = null; this._tick = null; this._hold = null; this._remoteActive = false;
+    this._lastRefs = null;
+    this._dispPos = null; this._posTarget = null; this._posAnim = null; this._posKind = 'none';
+    this._ro = null; this._composeRaf = null;
+  }
+
+  static getConfigElement() { return document.createElement('dreame-mc1808-card-editor'); }
+  static getStubConfig(hass) {
+    const ids = Object.keys(hass?.states || {}).filter((e) => e.startsWith('vacuum.'));
+    const mc = ids.find((e) => hass.states[e].attributes?.model === 'dreame.vacuum.mc1808') || ids[0];
+    return { type: 'custom:dreame-mc1808-card', entity: mc || '' };
+  }
+
+  setConfig(config) {
+    if (!config) throw new Error('Invalid configuration');
+    this._cfg = { language: 'auto', default_tab: 'clean', show_manual: true, map_height: DEFAULT_MAP_H, ...config };
+    this._ui.tab = ['clean', 'care', 'settings', 'manual'].includes(this._cfg.default_tab) ? this._cfg.default_tab : 'clean';
+    this._vid = config.entity || null;
+    this._resolvedAt = 0; this._cache = {}; this._lastRefs = null; this._built = false;
+    this.style.setProperty('--map-h', `${clamp(Number(this._cfg.map_height) || DEFAULT_MAP_H, 160, 520)}px`);
+    if (this._hass) this._render();
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    if (!this._cfg) return;
+    this._ensureVacuum();
+    this._ensureResolved();
+    const ids = [this._vid, ...Object.values(this._ents).filter((v) => typeof v === 'string' && v.includes('.'))];
+    const refs = ids.map((i) => hass.states[i]);
+    refs.push(hass.language, hass.services);
+    const prev = this._lastRefs;
+    this._lastRefs = refs;
+    if (prev && prev.length === refs.length && refs.every((r, i) => r === prev[i])) return;
+    this._render();
+  }
+
+  getCardSize() {
+    const mh = clamp(Number(this._cfg?.map_height) || DEFAULT_MAP_H, 160, 520);
+    return Math.ceil((HDR_H + TABS_H + mh + CLEAN_FIXED) / 50);
+  }
+  getGridOptions() { return { columns: 12, min_columns: 6, rows: 'auto' }; }
+
+  connectedCallback() { this._tick = setInterval(() => this._render(), 15000); }
+  disconnectedCallback() {
+    clearInterval(this._tick);
+    this._stopHold(false);
+    this._exitRemote();
+    this._stopPosAnim();
+    this._teardownMap();
+  }
+  _teardownMap() {
+    if (this._ro) { this._ro.disconnect(); this._ro = null; }
+    if (this._composeRaf) { cancelAnimationFrame(this._composeRaf); this._composeRaf = null; }
+  }
+
+  get _lang() {
+    const l = this._cfg?.language;
+    if (l && l !== 'auto') return l.startsWith('ru') ? 'ru' : 'en';
+    return (this._hass?.language || 'en').toLowerCase().startsWith('ru') ? 'ru' : 'en';
+  }
+  t(k) { return I18N[this._lang][k] ?? I18N.en[k] ?? k; }
+  tt(g, k) { return (I18N[this._lang][g] || {})[k] ?? k; }
+
+  _ensureVacuum() {
+    if (this._vid && this._hass.states[this._vid]) return;
+    if (this._cfg.entity) { this._vid = this._cfg.entity; return; }
+    const ids = Object.keys(this._hass.states).filter((e) => e.startsWith('vacuum.'));
+    this._vid = ids.find((e) => this._hass.states[e].attributes?.model === 'dreame.vacuum.mc1808')
+      || ids.find((e) => /mc1808/i.test(e)) || null;
+  }
+  _ensureResolved() {
+    if (!this._vid) return;
+    const missing = Object.keys(ENT).some((k) => !this._ents[k]);
+    if (this._ents.__vid !== this._vid || (missing && Date.now() - this._resolvedAt > 30000)) this._resolve();
+  }
+  _resolve() {
+    const h = this._hass, st = h.states, vs = st[this._vid];
+    this._resolvedAt = Date.now();
+    const out = { __vid: this._vid };
+    if (!vs) { this._ents = out; return; }
+    const base = String(vs.attributes.friendly_name || '').replace(/\s+vacuum$/i, '').toLowerCase();
+    const objBase = this._vid.split('.')[1].replace(/_vacuum$/, '');
+    const dev = h.entities?.[this._vid]?.device_id;
+    const sibs = dev ? Object.keys(h.entities).filter((e) => h.entities[e].device_id === dev) : [];
+    const ov = this._cfg.entities || {};
+    for (const [key, [dom, name]] of Object.entries(ENT)) {
+      if (ov[key]) { out[key] = ov[key]; continue; }
+      let id = `${dom}.${objBase}_${slug(name)}`;
+      if (!st[id]) {
+        const want = `${base} ${name}`.toLowerCase();
+        id = Object.keys(st).find((e) => e.startsWith(dom + '.') && String(st[e].attributes.friendly_name || '').toLowerCase() === want);
+      }
+      if (!id && sibs.length) {
+        const nm = name.toLowerCase();
+        const c = sibs.filter((e) => e.startsWith(dom + '.') && st[e] && String(st[e].attributes.friendly_name || '').toLowerCase().endsWith(' ' + nm));
+        c.sort((a, b) => String(st[a].attributes.friendly_name).length - String(st[b].attributes.friendly_name).length);
+        id = c[0];
+      }
+      out[key] = id || null;
+    }
+    this._ents = out;
+  }
+
+  _s(k) { const id = this._ents[k]; return id ? this._hass.states[id] : undefined; }
+  _v(k) { const s = this._s(k); return s && !isBad(s.state) ? s.state : null; }
+  _n(k) { const v = this._v(k); if (v === null) return null; const n = parseFloat(v); return Number.isFinite(n) ? n : null; }
+  _attr(k, a) { return this._s(k)?.attributes?.[a]; }
+  get _vs() { return this._vid ? this._hass.states[this._vid] : undefined; }
+  get _state() { const s = this._vs?.state; return s in STATE_COLOR ? s : 'unknown'; }
+  get _docked() {
+    const st = this._state;
+    return st === 'docked' || ((st === 'idle' || st === 'unknown') && this._v('charging') === 'Charging');
+  }
+
+  async _call(domain, service, data, target) {
+    try { return await this._hass.callService(domain, service, data, target); }
+    catch (e) { this._toast(e?.message || String(e), true); throw e; }
+  }
+  _vac(s, d = {}) { return this._call('vacuum', s, d, { entity_id: this._vid }); }
+  _ext(name, data = {}) {
+    const sv = this._hass.services || {};
+    if (sv.dreame_mc1808?.[name]) return this._call('dreame_mc1808', name, data, { entity_id: this._vid });
+    if (sv.vacuum?.[name]) return this._call('vacuum', name, data, { entity_id: this._vid });
+    return this._call('vacuum', 'send_command', { command: name, params: data }, { entity_id: this._vid });
+  }
+  _f(p) { if (p && p.catch) p.catch(() => {}); }
+  _press(k) { const id = this._ents[k]; return id ? this._call('button', 'press', {}, { entity_id: id }) : null; }
+  _toggle(k) { const id = this._ents[k]; return id ? this._call('switch', 'toggle', {}, { entity_id: id }) : null; }
+
+  _toast(msg, err = false) {
+    const el = this.shadowRoot.getElementById('toast');
+    if (!el) return;
+    el.textContent = msg;
+    el.className = 'toast show' + (err ? ' err' : '');
+    clearTimeout(this._toastTimer);
+    this._toastTimer = setTimeout(() => { el.className = 'toast'; }, err ? 4500 : 2200);
+  }
+
+  _fanList() { return this._vs?.attributes?.fan_speed_list || ['Silent', 'Standard', 'Strong', 'Turbo']; }
+  _fanIdx() {
+    const o = this._ui.fanOpt;
+    if (o && Date.now() - o.t < 6000) { const j = this._fanList().indexOf(o.v); if (j >= 0) return j; }
+    const i = this._fanList().indexOf(this._vs?.attributes?.fan_speed); return i < 0 ? 1 : i;
+  }
+  _waterOpts() { return this._s('water')?.attributes?.options || ['Low', 'Medium', 'High']; }
+  _waterIdx() {
+    const o = this._ui.waterOpt;
+    if (o && Date.now() - o.t < 6000) { const j = this._waterOpts().indexOf(o.v); if (j >= 0) return j; }
+    const i = this._waterOpts().indexOf(this._v('water')); return i < 0 ? 2 : i;
+  }
+  _rooms() {
+    const r = this._s('image')?.attributes?.rooms;
+    let list = [];
+    if (Array.isArray(r)) list = r;
+    else if (r && typeof r === 'object') {
+      list = Object.entries(r).map(([k, v]) => ({
+        id: (v && typeof v === 'object' && v.id !== undefined) ? v.id : (/^\d+$/.test(k) ? Number(k) : k),
+        ...(v && typeof v === 'object' ? v : {}),
+      }));
+    }
+    return list.filter((x) => x && x.id !== undefined && x.id !== null);
+  }
+  _roomName(r) {
+    const n = r?.name;
+    if (n === undefined || n === null || n === '' || /^\d+$/.test(String(n))) return `${this.t('room')} ${r.id}`;
+    return String(n);
+  }
+  _repeats(kind) {
+    const k = kind === 'zone' ? 'zoneRep' : 'roomRep';
+    if (this._ui[k] != null) return this._ui[k];
+    const n = this._n(kind === 'zone' ? 'zone_repeats' : 'room_repeats');
+    return n ? clamp(Math.round(n), 1, 5) : 1;
+  }
+  _speedFactor() { return (SPEEDS.find(([k]) => k === this._ui.speed) || SPEEDS[1])[1]; }
+
+  _build() {
+    const sr = this.shadowRoot;
+    sr.innerHTML = `<style>${STYLES}</style>
+      <ha-card><div class="root" id="root">
+        <div class="hdr" id="hdr"></div>
+        <div class="tabs" id="tabs"></div>
+        <div id="body">
+          <div class="pane" id="p-clean">
+            <div class="maparea" id="maparea"></div>
+            <div class="r-foot"><span id="mapage"></span><span id="mapsel"></span></div>
+            <div class="r-seg" id="modes"></div>
+            <div class="r-ctx" id="ctx"></div>
+            <div class="r-opt" id="opt-fan"></div>
+            <div class="r-opt" id="opt-water"></div>
+            <div class="r-opt" id="opt-rep"></div>
+            <div class="r-act" id="act"></div>
+            <div class="r-sub" id="sub"></div>
+          </div>
+          <div class="pane scroll" id="p-other" hidden></div>
+        </div>
+      </div><div class="toast" id="toast"></div></ha-card>`;
+    sr.addEventListener('click', (e) => this._onClick(e));
+    sr.addEventListener('change', (e) => this._onChange(e));
+    sr.addEventListener('input', (e) => this._onInput(e));
+    sr.addEventListener('pointerdown', (e) => this._onHoldStart(e));
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => sr.addEventListener(ev, (e) => this._onHoldEnd(e), true));
+    sr.addEventListener('contextmenu', (e) => { if (e.target.closest?.('[data-hold]')) e.preventDefault(); });
+    this._built = true;
+    this._cache = {};
+  }
+  _set(id, html) {
+    if (this._cache[id] === html) return false;
+    this._cache[id] = html;
+    const el = this.shadowRoot.getElementById(id);
+    if (el) el.innerHTML = html;
+    return true;
+  }
+
+  _render() {
+    if (!this._cfg || !this._hass) return;
+    if (!this._built) this._build();
+    const vs = this._vs;
+    const root = this.shadowRoot.getElementById('root');
+    if (!vs) {
+      this._set('hdr', `<div class="empty">${esc(this.t('not_found'))}</div>`);
+      this._set('tabs', ''); this._set('p-other', '');
+      ['maparea', 'modes', 'ctx', 'opt-fan', 'opt-water', 'opt-rep', 'act', 'sub'].forEach((i) => this._set(i, ''));
+      return;
+    }
+    const state = this._state;
+    this.style.setProperty('--acc', STATE_COLOR[state]);
+    this.style.setProperty('--pri', state === 'error' || STATE_COLOR[state] === '#8a94a6' ? '#4c8dff' : STATE_COLOR[state]);
+    root.classList.toggle('off', state === 'unavailable');
+    this._set('hdr', this._htmlHeader(state));
+    this._set('tabs', this._htmlTabs());
+    const tab = this._ui.tab;
+    this.shadowRoot.getElementById('p-clean').hidden = tab !== 'clean';
+    this.shadowRoot.getElementById('p-other').hidden = tab === 'clean';
+    if (tab === 'clean') {
+      this._set('modes', this._htmlModes());
+      this._set('ctx', this._htmlCtx());
+      this._set('opt-fan', this._htmlFan());
+      this._set('opt-water', this._htmlWater());
+      this._set('opt-rep', this._htmlRepeats());
+      this._set('act', this._htmlAction(state));
+      this._set('sub', this._htmlSub(state));
+      this._syncMap();
+    } else {
+      const html = tab === 'care' ? this._htmlCare() : tab === 'settings' ? this._htmlSettings() : this._htmlManual();
+      if (this._set('p-other', html)) {
+        const p = this.shadowRoot.getElementById('p-other');
+        p.classList.remove('fade'); void p.offsetWidth; p.classList.add('fade');
+      }
+      this._teardownMap();
+    }
+  }
+
+  _headline(state) {
+    const op = this._v('opmode');
+    if (state === 'cleaning' && op && !/^(idle|standby|charging)$/i.test(op)) return this.tt('modes', op);
+    return this.t('st_' + state);
+  }
+  _fmtMin(v) {
+    if (v === null) return '—';
+    return v >= 60 ? `${Math.floor(v / 60)} ${this.t('hr')} ${String(Math.round(v % 60)).padStart(2, '0')}` : `${Math.round(v)} ${this.t('min')}`;
+  }
+  _htmlHeader(state) {
+    const vs = this._vs;
+    const batt = this._n('battery') ?? (Number.isFinite(+vs.attributes.battery_level) ? +vs.attributes.battery_level : null);
+    const chg = this._v('charging');
+    let bicon = 'mdi:battery-unknown';
+    if (batt !== null) {
+      const lvl = Math.round(batt / 10) * 10;
+      bicon = chg === 'Charging'
+        ? (lvl >= 100 ? 'mdi:battery-charging-100' : `mdi:battery-charging-${Math.max(lvl, 10)}`)
+        : lvl >= 100 ? 'mdi:battery' : lvl <= 0 ? 'mdi:battery-outline' : `mdi:battery-${lvl}`;
+    }
+    const bcls = batt === null ? 'ok' : batt <= 20 ? 'low' : batt <= 40 ? 'mid' : 'ok';
+    const chgTxt = chg === 'Charging' ? this.t('charging') : chg === 'Charging complete' ? this.t('charged') : chg === 'Going to charge' ? this.t('going_charge') : '';
+    const name = this._cfg.name || vs.attributes.friendly_name?.replace(/\s+vacuum$/i, '') || 'Dreame MC1808';
+
+    const faultCode = Number(vs.attributes.fault ?? this._v('fault') ?? this._v('warn') ?? 0) || 0;
+    let sub = '', subCls = '';
+    if (faultCode !== 0 || state === 'error') {
+      const d = this._attr('fault', 'description') || this._attr('warn', 'description');
+      sub = `<ha-icon icon="mdi:alert-circle"></ha-icon>${esc(this.t('fault'))}${faultCode ? ' ' + faultCode : ''}${d ? ' · ' + esc(this.tt('faults', d)) : ''}`;
+      subCls = 'bad';
+    } else {
+      sub = esc(chgTxt || this.t('st_' + state));
+    }
+
+    // current / previous run — never lifetime totals here
+    const live = state === 'cleaning' || state === 'paused' || state === 'returning';
+    const ct = this._n('clean_time'), ca = this._n('clean_area'), pr = this._n('progress');
+    const hasRun = ct !== null || ca !== null;
+    const caption = live ? this.t('now_run') : this._docked ? this.t('on_dock') : hasRun ? this.t('last_run') : this.t('last_run');
+    const barW = live && pr !== null && pr >= 0 && pr <= 100 ? Math.round(pr) : 0;
+    const barTxt = live && pr !== null && pr >= 0 && pr <= 100 ? `${this.t('progress')} ${Math.round(pr)}%` : caption;
+
+    return `<div class="hrow">
+      <div class="avatar ${state === 'cleaning' ? 'live' : ''}"><ha-icon icon="${state === 'error' ? 'mdi:robot-vacuum-alert' : this._docked ? 'mdi:robot-vacuum-variant' : 'mdi:robot-vacuum'}"></ha-icon></div>
+      <div class="title">
+        <div class="name">${esc(name)}</div>
+        <div class="status">${esc(this._headline(state))}</div>
+        <div class="sub ${subCls}">${sub}</div>
+      </div>
+      <div class="batt ${bcls}">
+        <div class="pct"><ha-icon icon="${bicon}"></ha-icon>${batt === null ? '—' : Math.round(batt) + '%'}</div>
+        ${chgTxt ? `<small>${esc(chgTxt)}</small>` : ''}
+      </div>
+    </div>
+    <div class="live-stats">
+      <div class="stat"><div class="si"><ha-icon icon="mdi:timer-outline"></ha-icon></div>
+        <div class="sv"><b>${esc(this._fmtMin(ct))}</b><span>${this.t('time')}</span></div></div>
+      <div class="stat"><div class="si"><ha-icon icon="mdi:vector-square"></ha-icon></div>
+        <div class="sv"><b>${ca === null ? '—' : `${Math.round(ca * 10) / 10} ${this.t('m2')}`}</b><span>${this.t('area')}</span></div></div>
+    </div>
+    <div class="barrow"><div class="bar"><i style="width:${barW}%"></i></div><small>${esc(barTxt)}</small></div>`;
+  }
+
+  _htmlTabs() {
+    const tabs = [['clean', 'mdi:broom'], ['care', 'mdi:wrench-clock'], ['settings', 'mdi:cog'], ['manual', 'mdi:gamepad-variant']]
+      .filter(([k]) => k !== 'manual' || this._cfg.show_manual !== false);
+    return tabs.map(([k, ic]) => `<button class="tab ${this._ui.tab === k ? 'on' : ''}" data-a="tab" data-v="${k}"><ha-icon icon="${ic}"></ha-icon>${esc(this.t('tab_' + k))}</button>`).join('');
+  }
+
+  _htmlModes() {
+    const modes = [['all', 'mdi:home-floor-0'], ['rooms', 'mdi:floor-plan'], ['zone', 'mdi:vector-rectangle']];
+    return `<div class="seg">${modes.map(([k, ic]) => `<button class="${this._ui.mode === k ? 'on' : ''}" data-a="mode" data-v="${k}"><ha-icon icon="${ic}"></ha-icon>${esc(this.t('mode_' + k))}</button>`).join('')}</div>`;
+  }
+  _htmlCtx() {
+    const ui = this._ui;
+    if (ui.mode === 'rooms') {
+      const rooms = this._rooms();
+      if (!rooms.length) return `<div class="ctxnote"><ha-icon icon="mdi:map-outline"></ha-icon>${esc(this.t('need_map'))}</div>`;
+      return `<div class="chips scroll">
+        <button class="chip ghost" data-a="rooms_all"><ha-icon icon="mdi:check-all"></ha-icon>${this.t('all')}</button>
+        ${rooms.map((r) => {
+          const idx = ui.sel.indexOf(r.id);
+          const c = roomColor(r.id) || [140, 150, 170];
+          return `<button class="chip ${idx >= 0 ? 'on' : ''}" data-a="room" data-v="${esc(r.id)}"><span class="dot" style="background:rgb(${c.join(',')})">${idx >= 0 ? idx + 1 : ''}</span>${esc(this._roomName(r))}</button>`;
+        }).join('')}
+        ${ui.sel.length ? `<button class="chip ghost" data-a="rooms_clear"><ha-icon icon="mdi:close"></ha-icon>${this.t('clear')}</button>` : ''}
+      </div>`;
+    }
+    if (ui.mode === 'zone') {
+      if (ui.zone?.vac) {
+        const [x1, y1, x2, y2] = ui.zone.vac;
+        return `<div class="ctxnote"><ha-icon icon="mdi:vector-rectangle"></ha-icon>${this.t('zone')} <code>${x1}, ${y1} → ${x2}, ${y2}</code></div>`;
+      }
+      return `<div class="ctxnote"><ha-icon icon="mdi:gesture-tap"></ha-icon>${esc(this._map ? this.t('hint_zone') : this.t('need_map'))}</div>`;
+    }
+    return `<div class="ctxnote"><ha-icon icon="mdi:radar"></ha-icon>${esc(this.t('hint_all'))}</div>`;
+  }
+  _htmlFan() {
+    const fan = this._fanList(), fi = this._fanIdx();
+    return `<label>${this.t('suction')}</label><div class="seg">${fan.map((f, i) => `<button class="${i === fi ? 'on' : ''}" data-a="fan" data-v="${esc(f)}">${esc(this.tt('fan', f))}</button>`).join('')}</div>`;
+  }
+  _htmlWater() {
+    if (!this._ents.water) return `<label>${this.t('water')}</label><div class="seg"><button disabled>—</button></div>`;
+    const wo = this._waterOpts(), wi = this._waterIdx();
+    return `<label>${this.t('water')}</label><div class="seg">${wo.map((w, i) => `<button class="${i === wi ? 'on' : ''}" data-a="water" data-v="${esc(w)}">${esc(this.tt('wl', w))}</button>`).join('')}</div>`;
+  }
+  _htmlRepeats() {
+    const active = this._ui.mode !== 'all';
+    return `<label>${this.t('repeats')}</label>
+      <div class="stepper">
+        ${active ? '' : `<span style="font-size:11.5px;color:var(--ink2)">${esc(this.t('repeats_na'))}</span>`}
+        <button data-a="rep" data-v="-1" ${active ? '' : 'disabled'} aria-label="-"><ha-icon icon="mdi:minus"></ha-icon></button>
+        <b>${active ? this._repeats(this._ui.mode) : '—'}</b>
+        <button data-a="rep" data-v="1" ${active ? '' : 'disabled'} aria-label="+"><ha-icon icon="mdi:plus"></ha-icon></button>
+      </div>`;
+  }
+  _htmlAction(state) {
+    const ui = this._ui;
+    const busy = state === 'cleaning' || state === 'paused' || state === 'returning';
+    if (!busy) {
+      let label = this.t('start_all'), dis = false;
+      if (ui.mode === 'rooms') { label = ui.sel.length ? `${this.t('start_rooms')} · ${ui.sel.length}` : this.t('pick_rooms'); dis = !ui.sel.length; }
+      if (ui.mode === 'zone') { label = ui.zone?.vac ? this.t('start_zone') : this.t('draw_zone'); dis = !ui.zone?.vac; }
+      return `<button class="btn pri" data-a="start" ${dis ? 'disabled' : ''}><ha-icon icon="mdi:play"></ha-icon>${esc(label)}</button>`;
+    }
+    if (state === 'cleaning') return `<button class="btn pri" data-a="pause"><ha-icon icon="mdi:pause"></ha-icon>${this.t('pause')}</button>`;
+    if (state === 'paused') return `<button class="btn pri" data-a="resume"><ha-icon icon="mdi:play"></ha-icon>${this.t('resume')}</button>`;
+    return `<button class="btn" data-a="locate"><ha-icon icon="mdi:map-marker-radius"></ha-icon>${this.t('locate')}</button>`;
+  }
+  _htmlSub(state) {
+    const busy = state === 'cleaning' || state === 'paused' || state === 'returning';
+    const b = (a, ic, label, cls = '') => `<button class="btn ${cls}" data-a="${a}"><ha-icon icon="${ic}"></ha-icon>${esc(label)}</button>`;
+    if (!busy) return b('locate', 'mdi:map-marker-radius', this.t('locate')) + b('home', 'mdi:home-import-outline', this.t('home'));
+    if (state === 'returning') return b('locate', 'mdi:map-marker-radius', this.t('locate')) + b('stop', 'mdi:stop', this.t('stop'), 'danger');
+    return b('home', 'mdi:home-import-outline', this.t('home')) + b('stop', 'mdi:stop', this.t('stop'), 'danger');
+  }
+
+  _htmlCare() {
+    const items = [
+      ['main_brush', 'life_main', 'left_main', 'b_reset_main'],
+      ['side_brush', 'life_side', 'left_side', 'b_reset_side'],
+      ['filter', 'life_filter', 'left_filter', 'b_reset_filter'],
+    ];
+    const R = 29, C = 2 * Math.PI * R;
+    const vals = items.map(([, lk]) => this._n(lk));
+    const gauges = items.map(([label, lk, hk, bk], i) => {
+      const pct = vals[i], left = this._n(hk);
+      const col = pct === null ? 'var(--ink2)' : pct > 50 ? 'var(--ok)' : pct > 20 ? 'var(--warn)' : 'var(--bad)';
+      const off = pct === null ? C : C * (1 - clamp(pct, 0, 100) / 100);
+      const armed = this._ui.armed === bk;
+      return `<div class="card gauge">
+        <div class="ring"><svg viewBox="0 0 70 70">
+          <circle cx="35" cy="35" r="${R}" fill="none" stroke="currentColor" stroke-opacity=".13" stroke-width="7"/>
+          <circle cx="35" cy="35" r="${R}" fill="none" stroke="${col}" stroke-width="7" stroke-linecap="round"
+            stroke-dasharray="${C.toFixed(2)}" stroke-dashoffset="${off.toFixed(2)}"/></svg>
+          <div class="v">${pct === null ? '—' : Math.round(pct) + '%'}</div></div>
+        <div class="gn">${esc(this.t(label))}</div>
+        <div class="gl">${left === null ? '' : `${this.t('left')} ${Math.round(left)} ${this.t('hr')}`}</div>
+        ${this._ents[bk] ? `<button class="rbtn ${armed ? 'arm' : ''}" data-a="reset" data-v="${bk}">${armed ? this.t('reset_confirm') : this.t('reset')}</button>` : ''}
+      </div>`;
+    }).join('');
+    const known = vals.filter((v) => v !== null);
+    const avg = known.length ? known.reduce((a, b) => a + b, 0) / known.length : null;
+    const segs = vals.map((v) => {
+      const c = v === null ? 'var(--ink2)' : v > 50 ? 'var(--ok)' : v > 20 ? 'var(--warn)' : 'var(--bad)';
+      const p = v === null ? 0 : Math.round(v);
+      return `<i style="width:33.33%;background:linear-gradient(90deg,${c} ${p}%, color-mix(in srgb,var(--ink) 12%,transparent) ${p}%)"></i>`;
+    }).join('');
+    const legend = items.map(([label], i) => {
+      const v = vals[i];
+      const c = v === null ? 'var(--ink2)' : v > 50 ? 'var(--ok)' : v > 20 ? 'var(--warn)' : 'var(--bad)';
+      return `<span><i style="background:${c}"></i>${esc(this.t(label))}</span>`;
+    }).join('');
+    const ta = this._n('total_area'), tt = this._n('total_time'), tc = this._n('total_count');
+    return `<div class="block"><div class="sect">${this.t('consumables')}</div><div class="grid g3">${gauges}</div></div>
+      <div class="block"><div class="sect">${this.t('wear')}</div>
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px">
+            <b style="font-size:22px;font-weight:700">${avg === null ? '—' : Math.round(avg) + '%'}</b>
+            <span style="font-size:11.5px;color:var(--ink2)">${esc(this.t('wear_hint'))}</span></div>
+          <div class="wearbar">${segs}</div><div class="legend">${legend}</div>
+        </div></div>
+      <div class="block"><div class="sect">${this.t('totals')}</div>
+        <div class="grid g3">
+          <div class="tile"><b>${ta === null ? '—' : Math.round(ta)}</b><span>${this.t('total_area')}, ${this.t('m2')}</span></div>
+          <div class="tile"><b>${esc(this._fmtMin(tt))}</b><span>${this.t('total_time')}</span></div>
+          <div class="tile"><b>${tc === null ? '—' : Math.round(tc)}</b><span>${this.t('total_count')}</span></div>
+        </div></div>
+      <div class="block"><div class="card note">${esc(this.t('care_note'))}</div></div>`;
+  }
+
+  _htmlSettings() {
+    const dnd = this._s('dnd'), dndOn = dnd?.state === 'on';
+    const ts = (k) => { const v = this._v(k); return v ? String(v).slice(0, 5) : ''; };
+    const vol = this._n('volume');
+    const sm = this._s('save_map');
+    const upd = this._v('map_updated');
+    const err = this._v('map_error');
+    const rc = this._rooms().length;
+    const canRefresh = !!this._ents.b_refresh_map && this._s('b_refresh_map')?.state !== 'unavailable' && !this._ui.mapBusy;
+    const card = (icon, title, hint, right, extra = '') => `<div class="card">
+      <div class="li"><div class="ico"><ha-icon icon="${icon}"></ha-icon></div>
+        <div class="txt"><b>${esc(title)}</b><small>${esc(hint)}</small></div>${right}</div>${extra}</div>`;
+    let quiet = '';
+    if (dnd) {
+      quiet = card('mdi:bell-sleep', this.t('dnd'), this.t('dnd_hint'),
+        `<button class="tg ${dndOn ? 'on' : ''}" data-a="toggle" data-v="dnd" role="switch" aria-checked="${dndOn}"></button>`,
+        `<div class="times">
+          <label>${this.t('dnd_from')}<input type="time" data-a="time" data-v="dnd_start" value="${ts('dnd_start')}"></label>
+          <label>${this.t('dnd_to')}<input type="time" data-a="time" data-v="dnd_stop" value="${ts('dnd_stop')}"></label>
+        </div>`);
+    }
+    let sound = '';
+    if (this._ents.volume) {
+      sound = card('mdi:volume-high', this.t('volume'), this.t('volume_hint'),
+        this._ents.b_sound ? `<button class="iconbtn" style="color:var(--acc);background:color-mix(in srgb,var(--acc) 14%,transparent)" data-a="sound" title="${esc(this.t('test_sound'))}"><ha-icon icon="mdi:play-circle-outline"></ha-icon></button>` : '',
+        `<div class="slidebox"><input type="range" min="0" max="100" step="5" value="${vol ?? 0}" data-a="volume"><b id="volv">${vol === null ? '—' : Math.round(vol) + '%'}</b></div>`);
+    }
+    let mapCard = '';
+    if (sm) {
+      mapCard = card('mdi:content-save-cog-outline', this.t('save_map'), this.t('save_map_hint'),
+        `<button class="tg ${sm.state === 'on' ? 'on' : ''}" data-a="toggle" data-v="save_map" role="switch" aria-checked="${sm.state === 'on'}"></button>`);
+    }
+    const diag = `<div class="card">
+      <div class="li"><div class="ico"><ha-icon icon="mdi:map-clock-outline"></ha-icon></div>
+        <div class="txt"><b>${esc(this.t('map_diag'))}</b><small>${esc(this.t('refresh_map'))}</small></div>
+        <button class="iconbtn ${this._ui.mapBusy ? 'spin' : ''}" style="color:var(--acc);background:color-mix(in srgb,var(--acc) 14%,transparent)" data-a="refresh_map" ${canRefresh ? '' : 'disabled'}><ha-icon icon="mdi:refresh"></ha-icon></button></div>
+      <div style="margin-top:10px">
+        <div class="kv"><span>${this.t('map_updated')}</span><b>${upd ? esc(this._ago(upd)) : '—'}</b></div>
+        <div class="kv"><span>${this.t('rooms_found')}</span><b>${rc || '—'}</b></div>
+        <div class="kv"><span>${this.t('map_error')}</span><b style="${err && err !== 'OK' ? 'color:var(--bad)' : ''}">${err ? esc(err) : 'OK'}</b></div>
+      </div></div>`;
+    return `<div class="grid g2">${quiet}${sound}${mapCard}${diag}</div>`;
+  }
+
+  _htmlManual() {
+    const b = (dir, icon, label) => `<button data-hold="${dir}" aria-label="${esc(label)}"><ha-icon icon="${icon}"></ha-icon></button>`;
+    const spd = SPEEDS.map(([k]) => `<button class="${this._ui.speed === k ? 'on' : ''}" data-a="speed" data-v="${k}">${esc(this.t('spd_' + k))}</button>`).join('');
+    const note = this._remoteActive
+      ? `<div class="card note" style="color:var(--acc);font-weight:650;text-align:center">${this.t('manual_active')}</div>`
+      : `<div class="card note" style="text-align:center">${this.t('manual_hint')}</div>`;
+    return `${note}
+      <div class="block"><div class="sect">${this.t('speed')}</div><div style="height:40px"><div class="seg">${spd}</div></div></div>
+      <div class="block">
+        <div class="pad">
+          <span class="c"></span>${b('forward', 'mdi:chevron-up', 'forward')}<span class="c"></span>
+          ${b('left', 'mdi:chevron-left', 'left')}<span class="c"><ha-icon icon="mdi:robot-vacuum" style="--mdc-icon-size:26px"></ha-icon></span>${b('right', 'mdi:chevron-right', 'right')}
+          <span class="c"></span>${b('back', 'mdi:chevron-down', 'back')}<span class="c"></span>
+        </div>
+        <div class="spinrow">
+          <button class="btn" data-hold="spin_l"><ha-icon icon="mdi:rotate-left"></ha-icon>${esc(this.t('spin_l'))}</button>
+          <button class="btn" data-hold="spin_r"><ha-icon icon="mdi:rotate-right"></ha-icon>${esc(this.t('spin_r'))}</button>
+        </div>
+      </div>
+      <div class="block"><div style="height:46px"><button class="btn" data-a="manual_exit"><ha-icon icon="mdi:exit-to-app"></ha-icon>${this.t('manual_exit')}</button></div></div>`;
+  }
+
+  _ago(iso) {
+    const ms = Date.now() - new Date(iso).getTime();
+    if (!Number.isFinite(ms)) return '';
+    const m = Math.round(ms / 60000);
+    if (m < 1) return this.t('just_now');
+    if (m < 60) return `${m} ${this.t('min')} ${this.t('ago')}`;
+    const hh = Math.floor(m / 60);
+    if (hh < 48) return `${hh} ${this.t('hr')} ${this.t('ago')}`;
+    return `${Math.floor(hh / 24)} ${this._lang === 'ru' ? 'дн.' : 'd'} ${this.t('ago')}`;
+  }
+
+  /* ================= MAP ================= */
+  _syncMap() {
+    const area = this.shadowRoot.getElementById('maparea');
+    if (!area) return;
+    const img = this._s('image');
+    const hasMap = img && img.state !== 'unavailable' && img.attributes?.entity_picture;
+    if (!hasMap) {
+      this._teardownMap();
+      this._map = null; this._mapKey = null; this._dispPos = null; this._posTarget = null;
+      const me = this._v('map_error');
+      this._set('maparea', `<div class="nomap"><ha-icon icon="mdi:map-outline"></ha-icon><b>${esc(this.t('no_map'))}</b><small>${esc(this.t('no_map_sub'))}</small>${me && me !== 'OK' ? `<small style="color:var(--bad)">${esc(me)}</small>` : ''}</div>`);
+      this._refreshMapFoot();
+      return;
+    }
+    const key = `${img.state}|${(img.attributes.calibration_points || []).length}`;
+    if (key !== this._mapKey) { this._mapKey = key; this._loadMap(img); }
+    else if (this._map) {
+      this._map.tfCal = makeTransform(img.attributes.calibration_points) || this._map.tfCal;
+      this._chooseTransform();
+      this._scheduleCompose();
+      this._paintOverlay();
+    }
+    this._refreshMapFoot();
+  }
+
+  _loadMap(img) {
+    const url = this._hass.hassUrl ? this._hass.hassUrl(img.attributes.entity_picture) : img.attributes.entity_picture;
+    const im = new Image();
+    const myKey = this._mapKey;
+    im.onload = () => {
+      if (myKey !== this._mapKey) return;
+      const w = im.naturalWidth, h = im.naturalHeight;
+      if (!w || !h) return;
+      const cv = document.createElement('canvas');
+      cv.width = w; cv.height = h;
+      const cx = cv.getContext('2d', { willReadFrequently: true });
+      cx.drawImage(im, 0, 0);
+      let src = null;
+      try { src = cx.getImageData(0, 0, w, h); } catch (e) { src = null; }
+      this._map = { w, h, src, im, owner: null, rooms: [], tfCal: makeTransform(img.attributes.calibration_points), tf: null, crop: null, floor: null, path: null, bright: null, sprites: [] };
+      this._map.tf = this._map.tfCal;
+      this._detectRooms();
+      this._analyze();
+      this._chooseTransform();
+      this._buildMapDom();
+      this._scheduleCompose();
+      this._paintOverlay();
+    };
+    im.onerror = () => {};
+    im.src = url;
+  }
+
+  /* find each room's colour region in the raster — independent of calibration */
+  _detectRooms() {
+    const m = this._map;
+    const rooms = this._rooms();
+    m.rooms = rooms.map((r, idx) => ({ id: r.id, idx, n: 0, cx: null, cy: null, px: null, v: [r.x0, r.y0, r.x1, r.y1] }));
+    m.owner = null;
+    if (!m.src || !rooms.length) return;
+    const { w, h, src } = m, d = src.data, N = w * h;
+    const lut = new Map();
+    m.rooms.forEach((r) => {
+      const c = roomColor(r.id);
+      if (!c) return;
+      const k = pack(c[0], c[1], c[2]);
+      if (!lut.has(k)) lut.set(k, r.idx);
+    });
+    if (!lut.size) return;
+    const owner = new Int16Array(N).fill(-1);
+    const acc = m.rooms.map(() => ({ n: 0, sx: 0, sy: 0, x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9 }));
+    for (let i = 0; i < N; i++) {
+      const p = i * 4;
+      if (d[p + 3] < 24) continue;
+      const idx = lut.get(pack(d[p], d[p + 1], d[p + 2]));
+      if (idx === undefined) continue;
+      owner[i] = idx;
+      const a = acc[idx], x = i % w, y = (i / w) | 0;
+      a.n++; a.sx += x; a.sy += y;
+      if (x < a.x0) a.x0 = x; if (x > a.x1) a.x1 = x;
+      if (y < a.y0) a.y0 = y; if (y > a.y1) a.y1 = y;
+    }
+    m.rooms.forEach((r, i) => {
+      const a = acc[i];
+      if (!a.n) return;
+      r.n = a.n; r.cx = a.sx / a.n; r.cy = a.sy / a.n; r.px = [a.x0, a.y0, a.x1, a.y1];
+    });
+    m.owner = owner;
+  }
+
+  _analyze() {
+    const m = this._map;
+    if (!m || !m.src) return;
+    const { w, h, src } = m, d = src.data, N = w * h;
+    const floor = new Uint8Array(N), bright = new Uint8Array(N);
+    let fx0 = 1e9, fy0 = 1e9, fx1 = -1e9, fy1 = -1e9;
+    for (let i = 0; i < N; i++) {
+      const p = i * 4;
+      if (d[p + 3] < 24) continue;
+      const r = d[p], g = d[p + 1], b = d[p + 2];
+      if (near(r, g, b, MAP_OUTSIDE, 10)) continue;
+      floor[i] = 1;
+      const x = i % w, y = (i / w) | 0;
+      if (x < fx0) fx0 = x; if (x > fx1) fx1 = x;
+      if (y < fy0) fy0 = y; if (y > fy1) fy1 = y;
+      const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+      const owned = m.owner && m.owner[i] >= 0;
+      if (lum > 0.70 && !owned) bright[i] = 1;
+    }
+    const path = new Uint8Array(N);
+    const sprite = new Uint8Array(N);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      if (!bright[i]) continue;
+      let c = 0;
+      for (let dy = -2; dy <= 2; dy++) {
+        const yy = y + dy; if (yy < 0 || yy >= h) continue;
+        for (let dx = -2; dx <= 2; dx++) {
+          const xx = x + dx; if (xx < 0 || xx >= w) continue;
+          c += bright[yy * w + xx];
+        }
+      }
+      if (c <= 16) path[i] = 1; else sprite[i] = 1;
+    }
+    m.floor = floor; m.path = path; m.bright = bright;
+    if (fx1 >= fx0 && fy1 >= fy0) {
+      const padX = Math.max(3, Math.round((fx1 - fx0 + 1) * 0.10));
+      const padY = Math.max(3, Math.round((fy1 - fy0 + 1) * 0.10));
+      const cx0 = clamp(fx0 - padX, 0, w - 1), cy0 = clamp(fy0 - padY, 0, h - 1);
+      const cx1 = clamp(fx1 + padX, cx0 + 1, w), cy1 = clamp(fy1 + padY, cy0 + 1, h);
+      m.crop = { x: cx0, y: cy0, w: cx1 - cx0, h: cy1 - cy0 };
+      m.floorBox = [fx0, fy0, fx1, fy1];
+    } else {
+      m.crop = { x: 0, y: 0, w, h };
+      m.floorBox = null;
+    }
+    m.sprites = this._components(sprite, w, h, 6, 8);
+  }
+
+  _components(mask, w, h, minSize, limit) {
+    const seen = new Uint8Array(w * h);
+    const out = [];
+    const stack = [];
+    for (let i = 0; i < w * h; i++) {
+      if (!mask[i] || seen[i]) continue;
+      stack.length = 0; stack.push(i); seen[i] = 1;
+      let n = 0, sx = 0, sy = 0;
+      while (stack.length) {
+        const j = stack.pop();
+        const x = j % w, y = (j / w) | 0;
+        n++; sx += x; sy += y;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const xx = x + dx, yy = y + dy;
+          if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+          const k = yy * w + xx;
+          if (mask[k] && !seen[k]) { seen[k] = 1; stack.push(k); }
+        }
+      }
+      if (n >= minSize) out.push({ n, cx: sx / n, cy: sy / n });
+    }
+    out.sort((a, b) => b.n - a.n);
+    return out.slice(0, limit);
+  }
+
+  /* re-fit vacuum→pixel from the room regions actually present in the raster */
+  _fitTransform() {
+    const m = this._map;
+    const base = m.tfCal;
+    if (!base) return null;
+    const o = base.fwd(0, 0), ex = base.fwd(1, 0), ey = base.fwd(0, 1);
+    const a = ex[0] - o[0], c = ex[1] - o[1], b = ey[0] - o[0], d = ey[1] - o[1];
+    if (![a, b, c, d].every(Number.isFinite)) return null;
+    const ax = Math.abs(a) >= Math.abs(c) ? 0 : 1;
+    const sxs = ax === 0 ? a : c;
+    const sys = ax === 0 ? d : b;
+    if (Math.abs(sxs) < 1e-9 || Math.abs(sys) < 1e-9) return null;
+    const usable = m.rooms.filter((r) => r.n >= 24 && r.px && r.v.every((v) => typeof v === 'number')
+      && (r.v[2] - r.v[0]) > 0 && (r.v[3] - r.v[1]) > 0);
+    if (!usable.length) return null;
+    let sw = 0, SX = 0, TX = 0, SY = 0, TY = 0;
+    usable.forEach((r) => {
+      const [vx0, vy0, vx1, vy1] = r.v, [px0, py0, px1, py1] = r.px;
+      const u0 = ax === 0 ? px0 : py0, u1 = ax === 0 ? px1 : py1;
+      const v0 = ax === 0 ? py0 : px0, v1 = ax === 0 ? py1 : px1;
+      const mx = (u1 - u0) / (vx1 - vx0), my = (v1 - v0) / (vy1 - vy0);
+      if (!(mx > 0 && my > 0)) return;
+      const sX = Math.sign(sxs) * mx, sY = Math.sign(sys) * my;
+      const tX = (sxs > 0 ? u0 : u1) - sX * vx0;
+      const tY = (sys > 0 ? v0 : v1) - sY * vy0;
+      sw += r.n; SX += sX * r.n; TX += tX * r.n; SY += sY * r.n; TY += tY * r.n;
+    });
+    if (!sw) return null;
+    const sx = SX / sw, tx = TX / sw, sy = SY / sw, ty = TY / sw;
+    return {
+      fwd: (x, y) => { const u = sx * x + tx, v = sy * y + ty; return ax === 0 ? [u, v] : [v, u]; },
+      inv: (u, v) => { const A = ax === 0 ? u : v, B = ax === 0 ? v : u; return [(A - tx) / sx, (B - ty) / sy]; },
+    };
+  }
+  _scoreTransform(t) {
+    const m = this._map;
+    if (!t) return -1;
+    let ok = 0, tot = 0;
+    m.rooms.forEach((r) => {
+      if (!r.n || !r.px || !r.v.every((v) => typeof v === 'number')) return;
+      tot++;
+      const [u, v] = t.fwd((r.v[0] + r.v[2]) / 2, (r.v[1] + r.v[3]) / 2);
+      if (u >= r.px[0] - 2 && u <= r.px[2] + 2 && v >= r.px[1] - 2 && v <= r.px[3] + 2) ok++;
+    });
+    let score = tot ? ok / tot : 0;
+    const ch = this._chargerVac();
+    if (ch && m.floorBox) {
+      const [u, v] = t.fwd(ch[0], ch[1]);
+      const [x0, y0, x1, y1] = m.floorBox;
+      if (u >= x0 - 4 && u <= x1 + 4 && v >= y0 - 4 && v <= y1 + 4) score += 0.5;
+    }
+    return score;
+  }
+  _chooseTransform() {
+    const m = this._map;
+    if (!m) return;
+    const fit = this._fitTransform();
+    const sCal = this._scoreTransform(m.tfCal);
+    const sFit = this._scoreTransform(fit);
+    m.tf = (fit && sFit > sCal) ? fit : m.tfCal;
+  }
+
+  _chargerVac() {
+    let ch = this._s('image')?.attributes?.charger;
+    if (Array.isArray(ch)) ch = { x: ch[0], y: ch[1] };
+    if (ch && typeof ch.x === 'number' && typeof ch.y === 'number') return [ch.x, ch.y];
+    return null;
+  }
+  _posVac() {
+    let vp = this._s('image')?.attributes?.vacuum_position;
+    if (Array.isArray(vp)) vp = { x: vp[0], y: vp[1] };
+    if (vp && typeof vp.x === 'number' && typeof vp.y === 'number') return [vp.x, vp.y];
+    return null;
+  }
+  _inPlan(px, py) {
+    const m = this._map;
+    if (!m) return false;
+    if (m.floorBox) {
+      const [x0, y0, x1, y1] = m.floorBox;
+      const mx = Math.max(6, (x1 - x0) * 0.12), my = Math.max(6, (y1 - y0) * 0.12);
+      return px >= x0 - mx && px <= x1 + mx && py >= y0 - my && py <= y1 + my;
+    }
+    return px >= 0 && py >= 0 && px <= m.w && py <= m.h;
+  }
+  _resolveRobot() {
+    const m = this._map;
+    if (!m || !m.tf) return null;
+    if (this._docked) {
+      const ch = this._chargerVac();
+      if (ch) {
+        const [u, v] = m.tf.fwd(ch[0], ch[1]);
+        if (this._inPlan(u, v)) return { p: [u, v], kind: 'dock' };
+      }
+      if (m.sprites.length) return { p: [m.sprites[0].cx, m.sprites[0].cy], kind: 'dock' };
+      return null;
+    }
+    const vp = this._posVac();
+    if (vp) {
+      const [u, v] = m.tf.fwd(vp[0], vp[1]);
+      if (this._inPlan(u, v)) return { p: [u, v], kind: 'live' };
+    }
+    // fallback: robot sprite baked into the raster (largest blob that is not the dock)
+    if (m.sprites.length) {
+      const ch = this._chargerVac();
+      let dock = null;
+      if (ch) {
+        const [du, dv] = m.tf.fwd(ch[0], ch[1]);
+        dock = m.sprites.reduce((best, s) => {
+          const dd = (s.cx - du) ** 2 + (s.cy - dv) ** 2;
+          return (!best || dd < best.dd) ? { s, dd } : best;
+        }, null);
+      }
+      const cand = m.sprites.find((s) => !dock || s !== dock.s) || m.sprites[0];
+      if (cand && this._inPlan(cand.cx, cand.cy)) return { p: [cand.cx, cand.cy], kind: 'sprite' };
+    }
+    return null;
+  }
+
+  _maskCanvas(mask, w, h, colorFn) {
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const cx = c.getContext('2d');
+    const id = cx.createImageData(w, h), d = id.data;
+    for (let i = 0; i < w * h; i++) {
+      if (!mask[i]) continue;
+      const col = colorFn ? colorFn(i) : [255, 255, 255];
+      const p = i * 4;
+      d[p] = col[0]; d[p + 1] = col[1]; d[p + 2] = col[2]; d[p + 3] = 255;
+    }
+    cx.putImageData(id, 0, 0);
+    return c;
+  }
+  _upscaleCrop(canvas, crop, W, H) {
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const cx = c.getContext('2d', { willReadFrequently: true });
+    cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = 'high';
+    cx.drawImage(canvas, crop.x, crop.y, crop.w, crop.h, 0, 0, W, H);
+    return cx.getImageData(0, 0, W, H).data;
+  }
+  _scheduleCompose() {
+    if (this._composeRaf) return;
+    this._composeRaf = requestAnimationFrame(() => { this._composeRaf = null; this._compose(); });
+  }
+  _compose() {
+    const m = this._map;
+    const wrap = this.shadowRoot.getElementById('mapwrap');
+    const cv = this.shadowRoot.getElementById('mcv');
+    if (!m || !wrap || !cv || !m.crop) return;
+    const rect = wrap.getBoundingClientRect();
+    if (rect.width < 8 || rect.height < 8) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const W = Math.max(2, Math.round(rect.width * dpr));
+    const H = Math.max(2, Math.round(rect.height * dpr));
+    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+    const ctx = cv.getContext('2d');
+    ctx.clearRect(0, 0, W, H);
+    if (!m.src || !m.floor) {
+      ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(m.im, m.crop.x, m.crop.y, m.crop.w, m.crop.h, 0, 0, W, H);
+      return;
+    }
+    const acc = STATE_RGB[this._state] || STATE_RGB.docked;
+    const pathCol = mix3(acc, [255, 255, 255], 0.45);
+    const wallCol = mix3(WALL_COL, acc, 0.25);
+    const crop = m.crop;
+    const fm = this._upscaleCrop(this._maskCanvas(m.floor, m.w, m.h), crop, W, H);
+    const pm = this._upscaleCrop(this._maskCanvas(m.path, m.w, m.h), crop, W, H);
+    const roomsMode = this._ui.mode === 'rooms';
+    let rm = null;
+    if (roomsMode && m.owner && m.rooms.length) {
+      const sel = new Set(this._ui.sel.map((id) => m.rooms.findIndex((r) => r.id === id)).filter((i) => i >= 0));
+      const hasSel = sel.size > 0;
+      rm = this._upscaleCrop(this._maskCanvas(m.owner, m.w, m.h, (i) => {
+        const o = m.owner[i];
+        if (o < 0) return [0, 0, 0];
+        const base = roomColor(m.rooms[o]?.id) || [140, 150, 170];
+        if (!hasSel) return base;
+        return sel.has(o) ? mix3(base, [255, 255, 255], 0.18) : mix3(base, [36, 44, 62], 0.66);
+      }), crop, W, H);
+      const own = this._upscaleCrop(this._maskCanvas(Uint8Array.from(m.owner, (v) => (v >= 0 ? 1 : 0)), m.w, m.h), crop, W, H);
+      for (let i = 0; i < W * H; i++) rm[i * 4 + 3] = own[i * 4 + 3];
+    }
+    const cov = new Float32Array(W * H);
+    for (let i = 0; i < W * H; i++) cov[i] = smoothstep(0.30, 0.62, fm[i * 4 + 3] / 255);
+    const out = ctx.createImageData(W, H), o = out.data;
+    const g = Math.max(12, Math.round(W / 22));
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = y * W + x, p = i * 4, c0 = cov[i];
+      if (c0 <= 0.004) { o[p + 3] = 0; continue; }
+      let col = mix3(SURF_A, SURF_B, (x / W) * 0.45 + (y / H) * 0.55);
+      if (x % g === 0 || y % g === 0) col = mix3(col, GRID_COL, 0.30);
+      if (rm && rm[p + 3] > 30) col = mix3(col, [rm[p], rm[p + 1], rm[p + 2]], (rm[p + 3] / 255) * (this._ui.sel.length ? 0.62 : 0.48));
+      const pa = smoothstep(0.22, 0.72, pm[p + 3] / 255);
+      if (pa > 0.001) col = mix3(col, pathCol, pa * 0.92);
+      const edge = c0 > 0.5 && (
+        (x > 0 ? cov[i - 1] : 0) < 0.5 || (x < W - 1 ? cov[i + 1] : 0) < 0.5 ||
+        (y > 0 ? cov[i - W] : 0) < 0.5 || (y < H - 1 ? cov[i + W] : 0) < 0.5);
+      if (edge) col = mix3(col, wallCol, 0.92);
+      o[p] = col[0]; o[p + 1] = col[1]; o[p + 2] = col[2]; o[p + 3] = Math.round(c0 * 255);
+    }
+    ctx.putImageData(out, 0, 0);
+  }
+
+  _buildMapDom() {
+    const m = this._map;
+    if (!m || !m.crop) return;
+    this._teardownMap();
+    const mode = this._ui.mode;
+    const cls = mode === 'rooms' ? 'pick' : mode === 'zone' ? 'draw' : '';
+    const st = this._state;
+    const moving = st === 'cleaning' || st === 'returning';
+    const mapping = moving && this._rooms().length === 0;
+    const badge = moving ? `<span class="badge ${mapping ? 'map' : ''}"><i></i>${mapping ? this.t('mapping') : this.t('live')}</span>` : '';
+    const sheen = st === 'cleaning' ? '<div class="sheen"></div>' : '';
+    const c = m.crop;
+    this._cache.maparea = null;
+    this.shadowRoot.getElementById('maparea').innerHTML =
+      `<div class="maptools">${badge}<button class="iconbtn ${this._ui.mapBusy ? 'spin' : ''}" data-a="refresh_map" ${this._ents.b_refresh_map ? '' : 'hidden'} title="${esc(this.t('refresh_map'))}"><ha-icon icon="mdi:refresh"></ha-icon></button></div>
+       <div class="mapwrap ${cls}" id="mapwrap"><canvas id="mcv"></canvas><svg id="mov" viewBox="${c.x} ${c.y} ${c.w} ${c.h}" preserveAspectRatio="none"></svg></div>
+       ${sheen}<div class="maphint" id="maphint"></div>`;
+    const wrap = this.shadowRoot.getElementById('mapwrap');
+    const fit = () => {
+      const area = this.shadowRoot.getElementById('maparea');
+      const mm = this._map;
+      if (!area || !mm || !mm.crop) return;
+      const aw = area.clientWidth - 20, ah = area.clientHeight - 20;
+      if (aw <= 0 || ah <= 0) return;
+      const s = Math.min(aw / mm.crop.w, ah / mm.crop.h);
+      const w = Math.max(8, mm.crop.w * s), h = Math.max(8, mm.crop.h * s);
+      wrap.style.width = `${w}px`; wrap.style.height = `${h}px`;
+      wrap.style.left = `${(area.clientWidth - w) / 2}px`;
+      wrap.style.top = `${(area.clientHeight - h) / 2}px`;
+      this._scheduleCompose();
+    };
+    fit();
+    if (typeof ResizeObserver !== 'undefined') {
+      this._ro = new ResizeObserver(() => { fit(); this._paintOverlay(); });
+      this._ro.observe(this.shadowRoot.getElementById('maparea'));
+    }
+    wrap.addEventListener('pointerdown', (e) => this._mapDown(e));
+    wrap.addEventListener('pointermove', (e) => this._mapMove(e));
+    wrap.addEventListener('pointerup', () => this._mapUp());
+    wrap.addEventListener('pointercancel', () => this._mapUp());
+  }
+
+  _cssScale() {
+    const wrap = this.shadowRoot.getElementById('mapwrap');
+    if (!wrap || !this._map?.crop) return 1;
+    return (wrap.getBoundingClientRect().width / this._map.crop.w) || 1;
+  }
+  _mapPoint(e) {
+    const wrap = this.shadowRoot.getElementById('mapwrap');
+    const r = wrap.getBoundingClientRect();
+    const c = this._map.crop;
+    return [clamp(c.x + ((e.clientX - r.left) / r.width) * c.w, c.x, c.x + c.w),
+            clamp(c.y + ((e.clientY - r.top) / r.height) * c.h, c.y, c.y + c.h)];
+  }
+  _roomAt(px, py) {
+    const m = this._map;
+    if (!m?.owner) return null;
+    const x = Math.round(px), y = Math.round(py);
+    for (let rad = 0; rad <= 6; rad++) {
+      for (let dy = -rad; dy <= rad; dy++) for (let dx = -rad; dx <= rad; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== rad) continue;
+        const xx = x + dx, yy = y + dy;
+        if (xx < 0 || yy < 0 || xx >= m.w || yy >= m.h) continue;
+        const o = m.owner[yy * m.w + xx];
+        if (o >= 0) return m.rooms[o]?.id ?? null;
+      }
+    }
+    return null;
+  }
+  _mapDown(e) {
+    const m = this._map;
+    if (!m) return;
+    if (this._ui.mode === 'rooms') {
+      const [x, y] = this._mapPoint(e);
+      const id = this._roomAt(x, y);
+      if (id !== null) this._toggleRoom(id);
+    } else if (this._ui.mode === 'zone' && m.tf) {
+      e.preventDefault();
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+      const [x, y] = this._mapPoint(e);
+      this._ui.zone = { x0: x, y0: y, x1: x, y1: y, drawing: true, vac: null };
+      this._paintOverlay();
+    }
+  }
+  _mapMove(e) {
+    const z = this._ui.zone;
+    if (!z?.drawing) return;
+    const [x, y] = this._mapPoint(e);
+    z.x1 = x; z.y1 = y;
+    this._paintOverlay();
+  }
+  _mapUp() {
+    const z = this._ui.zone;
+    if (!z?.drawing) return;
+    z.drawing = false;
+    const w = Math.abs(z.x1 - z.x0), h = Math.abs(z.y1 - z.y0);
+    if (w < 3 || h < 3 || !this._map?.tf) this._ui.zone = null;
+    else {
+      const a = this._map.tf.inv(Math.min(z.x0, z.x1), Math.min(z.y0, z.y1));
+      const b = this._map.tf.inv(Math.max(z.x0, z.x1), Math.max(z.y0, z.y1));
+      z.vac = [Math.round(Math.min(a[0], b[0])), Math.round(Math.min(a[1], b[1])),
+               Math.round(Math.max(a[0], b[0])), Math.round(Math.max(a[1], b[1]))];
+    }
+    this._paintOverlay();
+    this._render();
+  }
+  _toggleRoom(id) {
+    const sel = this._ui.sel;
+    const i = sel.indexOf(id);
+    if (i >= 0) sel.splice(i, 1); else sel.push(id);
+    this._scheduleCompose();
+    this._paintOverlay();
+    this._render();
+  }
+
+  _stopPosAnim() { if (this._posAnim) { cancelAnimationFrame(this._posAnim); this._posAnim = null; } }
+  _startPosAnim() {
+    this._stopPosAnim();
+    const from = this._dispPos ? [...this._dispPos] : [...this._posTarget];
+    const to = this._posTarget, t0 = performance.now(), dur = 800;
+    const step = (now) => {
+      const k = clamp((now - t0) / dur, 0, 1), e = 1 - Math.pow(1 - k, 3);
+      this._dispPos = [from[0] + (to[0] - from[0]) * e, from[1] + (to[1] - from[1]) * e];
+      this._updateMarker();
+      if (k < 1) this._posAnim = requestAnimationFrame(step);
+      else { this._posAnim = null; this._dispPos = [...to]; this._updateMarker(); }
+    };
+    this._posAnim = requestAnimationFrame(step);
+  }
+  _updateMarker() {
+    const m = this._map;
+    const g = this.shadowRoot.getElementById('robotg');
+    if (!m || !g) return;
+    if (!this._dispPos || !m.crop) { g.innerHTML = ''; return; }
+    const s = this._cssScale();
+    const ring = 13 / s, dot = 5.5 / s, sw = 2 / s;
+    const c = m.crop;
+    const rx = clamp(this._dispPos[0], c.x + ring * 0.6, c.x + c.w - ring * 0.6);
+    const ry = clamp(this._dispPos[1], c.y + ring * 0.6, c.y + c.h - ring * 0.6);
+    const live = this._state === 'cleaning' && this._posKind === 'live';
+    const stale = this._posKind === 'stale';
+    g.innerHTML = `<g transform="translate(${rx.toFixed(2)} ${ry.toFixed(2)})" opacity="${stale ? '.55' : '1'}">
+      <circle r="${ring.toFixed(2)}" fill="none" stroke="var(--acc)" stroke-width="${sw.toFixed(2)}" opacity=".85"
+        ${stale ? `stroke-dasharray="${(3 / s).toFixed(2)} ${(3 / s).toFixed(2)}"` : ''}>
+        ${live ? `<animate attributeName="r" values="${(ring * 0.75).toFixed(2)};${(ring * 1.7).toFixed(2)}" dur="1.8s" repeatCount="indefinite"/><animate attributeName="opacity" values=".85;0" dur="1.8s" repeatCount="indefinite"/>` : ''}
+      </circle>
+      <circle r="${dot.toFixed(2)}" fill="var(--acc)" stroke="#fff" stroke-width="${sw.toFixed(2)}"/>
+    </g>`;
+  }
+
+  _paintOverlay() {
+    const m = this._map;
+    const svg = this.shadowRoot.getElementById('mov');
+    if (!m || !svg || !m.crop) return;
+    const ui = this._ui;
+    const wrap = this.shadowRoot.getElementById('mapwrap');
+    if (wrap) wrap.className = 'mapwrap ' + (ui.mode === 'rooms' ? 'pick' : ui.mode === 'zone' ? 'draw' : '');
+    const s = this._cssScale();
+    const fs = clamp(12 / s, 1, m.crop.w * 0.2);
+    let out = '';
+
+    const ch = this._chargerVac();
+    let dockPx = null;
+    if (m.tf && ch) {
+      const [du, dv] = m.tf.fwd(ch[0], ch[1]);
+      if (this._inPlan(du, dv)) dockPx = [du, dv];
+    }
+    if (!dockPx && m.sprites.length && this._docked) dockPx = [m.sprites[0].cx, m.sprites[0].cy];
+    if (dockPx) {
+      const r = 9 / s;
+      out += `<g transform="translate(${dockPx[0].toFixed(2)} ${dockPx[1].toFixed(2)})">
+        <rect x="${(-r).toFixed(2)}" y="${(-r * 0.75).toFixed(2)}" width="${(r * 2).toFixed(2)}" height="${(r * 1.5).toFixed(2)}"
+          rx="${(r * 0.45).toFixed(2)}" fill="rgba(10,16,28,.88)" stroke="var(--acc)" stroke-width="${(1.6 / s).toFixed(2)}"/>
+        <path d="M ${(-r * 0.22).toFixed(2)} ${(-r * 0.34).toFixed(2)} L ${(r * 0.16).toFixed(2)} 0 L ${(-r * 0.05).toFixed(2)} 0 L ${(r * 0.22).toFixed(2)} ${(r * 0.36).toFixed(2)} L ${(-r * 0.16).toFixed(2)} 0 L ${(r * 0.05).toFixed(2)} 0 Z" fill="var(--acc)"/></g>`;
+    }
+
+    if (m.rooms.length) {
+      const rooms = this._rooms();
+      m.rooms.forEach((mr) => {
+        if (mr.cx === null || mr.cx === undefined) return;
+        const room = rooms.find((r) => r.id === mr.id);
+        if (!room) return;
+        const idx = ui.sel.indexOf(mr.id);
+        if (idx >= 0 && ui.mode === 'rooms') {
+          const rad = fs * 0.85;
+          out += `<g transform="translate(${mr.cx.toFixed(2)} ${mr.cy.toFixed(2)})">
+            <circle r="${rad.toFixed(2)}" fill="var(--acc)" stroke="#fff" stroke-width="${(1.6 / s).toFixed(2)}"/>
+            <text text-anchor="middle" dy=".35em" font-size="${(fs * 0.95).toFixed(2)}" font-weight="800" fill="#fff" font-family="inherit">${idx + 1}</text></g>`;
+        } else if (ui.mode !== 'zone') {
+          out += `<text x="${mr.cx.toFixed(2)}" y="${mr.cy.toFixed(2)}" text-anchor="middle" dy=".35em"
+            font-size="${fs.toFixed(2)}" font-weight="650" fill="#eaf1ff" fill-opacity="${ui.mode === 'rooms' ? 1 : .9}"
+            stroke="rgba(6,10,20,.75)" stroke-width="${(fs * 0.3).toFixed(2)}" paint-order="stroke" font-family="inherit">${esc(this._roomName(room))}</text>`;
+        }
+      });
+    }
+
+    const z = ui.zone;
+    if (ui.mode === 'zone' && z) {
+      const x = Math.min(z.x0, z.x1), y = Math.min(z.y0, z.y1);
+      const w = Math.abs(z.x1 - z.x0), h = Math.abs(z.y1 - z.y0);
+      out += `<rect x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${w.toFixed(2)}" height="${h.toFixed(2)}"
+        fill="var(--acc)" fill-opacity=".2" stroke="var(--acc)" stroke-width="${(1.8 / s).toFixed(2)}"
+        stroke-dasharray="${(6 / s).toFixed(2)} ${(4 / s).toFixed(2)}" rx="${(3 / s).toFixed(2)}"/>`;
+      [[x, y], [x + w, y], [x, y + h], [x + w, y + h]].forEach(([cx, cy]) => {
+        out += `<circle cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${(4 / s).toFixed(2)}" fill="#fff" stroke="var(--acc)" stroke-width="${(1.6 / s).toFixed(2)}"/>`;
+      });
+    }
+    out += '<g id="robotg"></g>';
+    svg.innerHTML = out;
+
+    const fix = this._resolveRobot();
+    if (fix) {
+      this._posKind = fix.kind;
+      const changed = !this._posTarget
+        || Math.abs(this._posTarget[0] - fix.p[0]) > 0.4
+        || Math.abs(this._posTarget[1] - fix.p[1]) > 0.4;
+      this._posTarget = fix.p;
+      if (!this._dispPos) { this._dispPos = [...fix.p]; this._updateMarker(); }
+      else if (changed) this._startPosAnim();
+      else this._updateMarker();
+    } else if (this._dispPos) {
+      this._posKind = 'stale';
+      this._updateMarker();
+    } else {
+      this._posKind = 'none';
+    }
+
+    const hint = this.shadowRoot.getElementById('maphint');
+    if (hint) {
+      const show = (ui.mode === 'rooms' && !ui.sel.length && this._rooms().length) || (ui.mode === 'zone' && !ui.zone);
+      hint.innerHTML = show ? `<span>${esc(ui.mode === 'rooms' ? this.t('hint_rooms') : this.t('hint_zone'))}</span>` : '';
+    }
+    this._refreshMapFoot();
+  }
+
+  _refreshMapFoot() {
+    const age = this.shadowRoot.getElementById('mapage');
+    const sel = this.shadowRoot.getElementById('mapsel');
+    if (age) {
+      const upd = this._v('map_updated');
+      const rc = this._rooms().length;
+      age.textContent = `${upd ? `${this.t('map_updated')} · ${this._ago(upd)}` : this.t('no_map')}${rc ? ` · ${rc} ${this.t('rooms_found')}` : ''}`;
+    }
+    if (sel) {
+      if (this._ui.mode === 'rooms' && this._ui.sel.length) sel.textContent = `${this.t('selected')}: ${this._ui.sel.length}`;
+      else sel.textContent = this._posKind === 'dock' ? this.t('pos_dock')
+        : this._posKind === 'stale' ? this.t('pos_stale')
+        : this._posKind === 'none' ? '' : this.t('pos_live');
+    }
+    const rb = this.shadowRoot.querySelector('.maptools .iconbtn');
+    if (rb) {
+      rb.classList.toggle('spin', !!this._ui.mapBusy);
+      rb.disabled = !this._ents.b_refresh_map || this._s('b_refresh_map')?.state === 'unavailable' || !!this._ui.mapBusy;
+    }
+  }
+
+  _onClick(e) {
+    const el = e.target.closest('[data-a]');
+    if (!el || el.tagName === 'INPUT') return;
+    const a = el.dataset.a, v = el.dataset.v, ui = this._ui;
+    switch (a) {
+      case 'tab':
+        if (ui.tab === 'manual' && v !== 'manual') this._exitRemote();
+        ui.tab = v; ui.armed = null;
+        this._render();
+        if (v === 'clean' && this._map) { this._buildMapDom(); this._scheduleCompose(); this._paintOverlay(); }
+        break;
+      case 'mode':
+        ui.mode = v;
+        this._render();
+        if (this._map) { this._buildMapDom(); this._scheduleCompose(); this._paintOverlay(); }
+        break;
+      case 'room': { const r = this._rooms().find((x) => String(x.id) === v); if (r) this._toggleRoom(r.id); break; }
+      case 'rooms_all': ui.sel = this._rooms().map((r) => r.id); this._scheduleCompose(); this._paintOverlay(); this._render(); break;
+      case 'rooms_clear': ui.sel = []; this._scheduleCompose(); this._paintOverlay(); this._render(); break;
+      case 'fan': ui.fanOpt = { v, t: Date.now() }; this._render(); this._f(this._vac('set_fan_speed', { fan_speed: v })); break;
+      case 'water':
+        if (this._ents.water) { ui.waterOpt = { v, t: Date.now() }; this._render(); this._f(this._call('select', 'select_option', { option: v }, { entity_id: this._ents.water })); }
+        break;
+      case 'rep': this._stepRepeats(Number(v)); break;
+      case 'speed': ui.speed = v; this._render(); break;
+      case 'start': this._start(); break;
+      case 'resume': this._f(this._vac('start')); break;
+      case 'pause': this._f(this._vac('pause')); break;
+      case 'stop': this._f(this._vac('stop')); break;
+      case 'home': this._f(this._vac('return_to_base')); break;
+      case 'locate': this._f(this._vac('locate')); this._toast(this.t('started')); break;
+      case 'toggle': this._f(this._toggle(v)); break;
+      case 'sound': this._f(this._press('b_sound')); break;
+      case 'refresh_map': this._refreshMap(); break;
+      case 'reset':
+        if (ui.armed === v) { ui.armed = null; this._f(this._press(v)); this._toast(this.t('started')); }
+        else { ui.armed = v; clearTimeout(this._armT); this._armT = setTimeout(() => { ui.armed = null; this._render(); }, 3500); }
+        this._render();
+        break;
+      case 'manual_exit': this._exitRemote(); this._render(); break;
+      default: break;
+    }
+  }
+  _onChange(e) {
+    const el = e.target, a = el?.dataset?.a;
+    if (a === 'volume') {
+      const id = this._ents.volume;
+      if (id) this._f(this._call('number', 'set_value', { value: Number(el.value) }, { entity_id: id }));
+    } else if (a === 'time') {
+      const id = this._ents[el.dataset.v];
+      if (id && el.value) this._f(this._call('time', 'set_value', { time: el.value.length === 5 ? el.value + ':00' : el.value }, { entity_id: id }));
+    }
+  }
+  _onInput(e) {
+    if (e.target?.dataset?.a === 'volume') {
+      const lbl = this.shadowRoot.getElementById('volv');
+      if (lbl) lbl.textContent = `${e.target.value}%`;
+    }
+  }
+  _stepRepeats(delta) {
+    if (this._ui.mode === 'all') return;
+    const kind = this._ui.mode === 'zone' ? 'zone' : 'rooms';
+    const k = kind === 'zone' ? 'zoneRep' : 'roomRep';
+    const next = clamp(this._repeats(kind) + delta, 1, 5);
+    this._ui[k] = next;
+    const key = kind === 'zone' ? 'zone_repeats' : 'room_repeats';
+    if (this._ents[key]) this._call('number', 'set_value', { value: next }, { entity_id: this._ents[key] }).catch(() => {});
+    this._render();
+  }
+  async _refreshMap() {
+    if (this._ui.mapBusy || !this._ents.b_refresh_map) return;
+    this._ui.mapBusy = true;
+    this._render(); this._refreshMapFoot();
+    try { await this._press('b_refresh_map'); } catch (e) {}
+    setTimeout(() => { this._ui.mapBusy = false; this._render(); this._refreshMapFoot(); }, 9000);
+  }
+  async _start() {
+    const ui = this._ui, fan = this._fanIdx(), water = this._waterIdx() + 1;
+    try {
+      if (ui.mode === 'all') await this._vac('start');
+      else if (ui.mode === 'rooms') {
+        if (!ui.sel.length) return this._toast(this.t('need_rooms'), true);
+        await this._ext('clean_rooms', { room_ids: ui.sel.map(Number), repeats: this._repeats('rooms'), fan_speed: fan, water_level: water });
+      } else {
+        if (!ui.zone?.vac) return this._toast(this.t('need_zone'), true);
+        const [x1, y1, x2, y2] = ui.zone.vac;
+        await this._ext('clean_zone', { x1, y1, x2, y2, repeats: this._repeats('zone'), fan_speed: fan, water_level: water });
+      }
+      this._toast(this.t('started'));
+    } catch (e) {}
+  }
+
+  _exitRemote() {
+    if (!this._remoteActive) return;
+    this._remoteActive = false;
+    if (this._hass && this._vid) this._ext('remote_control_exit').catch(() => {});
+  }
+  _onHoldStart(e) {
+    const el = e.target.closest?.('[data-hold]');
+    if (!el) return;
+    e.preventDefault();
+    const base = MANUAL_BASE[el.dataset.hold];
+    if (!base) return;
+    const f = this._speedFactor();
+    const cfg = { velocity: Math.round(base.velocity * f), rotation: Math.round(base.rotation * f) };
+    el.setPointerCapture?.(e.pointerId);
+    el.classList.add('down');
+    this._stopHold(false);
+    this._remoteActive = true;
+    this._ext('remote_control_start', { angle: cfg.rotation, speed: cfg.velocity }).catch(() => {});
+    if (this._ui.tab === 'manual') this._render();
+    const send = () => this._ext('remote_control_move', cfg).catch(() => this._stopHold(false));
+    send();
+    this._hold = { el, timer: setInterval(send, 450) };
+  }
+  _onHoldEnd(e) {
+    if (!this._hold) return;
+    if (e && e.type === 'pointerleave' && e.target !== this._hold.el) return;
+    this._stopHold(true);
+  }
+  _stopHold(sendStop) {
+    if (!this._hold) return;
+    clearInterval(this._hold.timer);
+    this._hold.el?.classList?.remove('down');
+    this._hold = null;
+    if (sendStop && this._hass && this._vid) this._ext('remote_control_stop').catch(() => {});
+  }
+}
+
+class DreameMc1808CardEditor extends HTMLElement {
+  setConfig(c) { this._cfg = c; this._draw(); }
+  set hass(h) { this._hass = h; this._draw(); }
+  _draw() {
+    if (!this._hass || !this._cfg) return;
+    if (!this._form) {
+      this._form = document.createElement('ha-form');
+      this._form.computeLabel = (s) => ({
+        entity: 'Vacuum entity', name: 'Name (optional)', language: 'Language',
+        default_tab: 'Default tab', show_manual: 'Show manual control tab', map_height: 'Map height (px)',
+      }[s.name] || s.name);
+      this._form.addEventListener('value-changed', (ev) => {
+        this._cfg = ev.detail.value;
+        this.dispatchEvent(new CustomEvent('config-changed', { detail: { config: this._cfg }, bubbles: true, composed: true }));
+      });
+      this.appendChild(this._form);
+    }
+    this._form.hass = this._hass;
+    this._form.data = this._cfg;
+    this._form.schema = [
+      { name: 'entity', selector: { entity: { domain: 'vacuum' } } },
+      { name: 'name', selector: { text: {} } },
+      { type: 'grid', name: '', schema: [
+        { name: 'language', selector: { select: { mode: 'dropdown', options: [{ value: 'auto', label: 'Auto' }, { value: 'ru', label: 'Русский' }, { value: 'en', label: 'English' }] } } },
+        { name: 'default_tab', selector: { select: { mode: 'dropdown', options: [{ value: 'clean', label: 'Clean' }, { value: 'care', label: 'Care' }, { value: 'settings', label: 'Settings' }, { value: 'manual', label: 'Manual' }] } } },
+      ] },
+      { name: 'map_height', selector: { number: { min: 160, max: 520, step: 10, mode: 'box' } } },
+      { name: 'show_manual', selector: { boolean: {} } },
+    ];
+  }
+}
+
+if (!customElements.get('dreame-mc1808-card')) customElements.define('dreame-mc1808-card', DreameMc1808Card);
+if (!customElements.get('dreame-mc1808-card-editor')) customElements.define('dreame-mc1808-card-editor', DreameMc1808CardEditor);
+window.customCards = window.customCards || [];
+if (!window.customCards.some((c) => c.type === 'dreame-mc1808-card')) {
+  window.customCards.push({
+    type: 'dreame-mc1808-card',
+    name: 'Dreame MC1808 Card',
+    description: 'Live floor plan with room/zone selection and full control for the Dreame MC1808 Local integration',
+    preview: false,
+    documentationURL: 'https://github.com/gfrantsau/dreame-mc1808-local',
+  });
+}
+console.info(`%c DREAME-MC1808-CARD %c v${CARD_VERSION}`, 'color:#fff;background:#4c8dff;font-weight:700;border-radius:3px 0 0 3px', 'color:#4c8dff;background:#fff;font-weight:700;border-radius:0 3px 3px 0;border:1px solid #4c8dff');
