@@ -444,7 +444,8 @@ test('live trail renders immediately from the session anchor before the first sh
   card._trailVac = [];
   card._trailAnchorVac = [10, 10];
   card._dispPos = [30, 30];
-  card._state = 'cleaning';
+  card._vid = 'vacuum.test';
+  card._hass = { states: { 'vacuum.test': { state: 'cleaning', attributes: {} } } };
   card._cssScale = () => 1;
   card._inPlan = () => true;
   card._updateTrailOverlay();
