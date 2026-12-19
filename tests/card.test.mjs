@@ -54,8 +54,20 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.41', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.41';/);
+test('version is patch release 3.1.42', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.42';/);
+});
+
+
+test('movement trail uses the pre-v3.1.39 subtle visual style', () => {
+  const blockStart = SOURCE.indexOf('const band = 8 / s;');
+  const blockEnd = SOURCE.indexOf('</svg>', blockStart);
+  assert.ok(blockStart >= 0);
+  assert.match(SOURCE.slice(blockStart, blockStart + 650), /stroke="#93c2ee"/);
+  assert.match(SOURCE.slice(blockStart, blockStart + 650), /opacity="\.18"/);
+  assert.match(SOURCE.slice(blockStart, blockStart + 650), /opacity="\.55"/);
+  assert.doesNotMatch(SOURCE.slice(blockStart, blockStart + 650), /#b9ddff/);
+  assert.doesNotMatch(SOURCE.slice(blockStart, blockStart + 650), /opacity="\.95"/);
 });
 
 
