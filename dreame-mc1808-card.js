@@ -120,7 +120,7 @@ v3.1.27
 • Keeps stale raster PATH hidden once shared trail mode has started.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.33';
+const CARD_VERSION = '3.1.35';
 
 const HDR_H = 166;
 const TABS_H = 42;
@@ -1138,7 +1138,7 @@ class DreameMc1808Card extends HTMLElement {
       if (best >= 0 && bestDistance <= 3) return best;
     }
 
-    if (!this._map?.tf) return -1;
+    if (typeof this._map?.tf?.fwd !== 'function') return -1;
     let best = -1;
     let bestDistance = Infinity;
     for (let i = this._trailVisibleCount; i < this._trailVac.length; i++) {
