@@ -54,8 +54,8 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.28', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.28';/);
+test('version is patch release 3.1.29', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.29';/);
 });
 
 test('Zone context shows selected state and Clear instead of coordinates', () => {
@@ -433,6 +433,56 @@ test('map color-wave effect is completely removed', () => {
   assert.doesNotMatch(SOURCE, /animation:sweep/);
   assert.doesNotMatch(SOURCE, /const sheen/);
   assert.doesNotMatch(SOURCE, /<div class="sheen">/);
+});
+
+test('live trail renders immediately from the session anchor before the first shared point', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  const trailg = { innerHTML: '' };
+  card.shadowRoot = { getElementById: (id) => id === 'trailg' ? trailg : null };
+  card._map = { tf: { fwd: (x, y) => [x, y] }, floorBox: [0, 0, 200, 200], crop: { x: 0, y: 0, w: 200, h: 200 } };
+  card._trailVac = [];
+  card._trailAnchorVac = [10, 10];
+  card._dispPos = [30, 30];
+  card._state = 'cleaning';
+  card._cssScale = () => 1;
+  card._inPlan = () => true;
+  card._updateTrailOverlay();
+  assert.match(trailg.innerHTML, /<path /);
+});
+
+test('charger pixel position stays fixed while map geometry is stable', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._map = {
+    tf: { fwd: (x, y) => [x, y] },
+    floorBox: [0, 0, 200, 200],
+    crop: { x: 0, y: 0, w: 200, h: 200 },
+    sprites: [],
+  };
+  card._chargerGeometryStable = true;
+  card._lastChargerPx = [42, 48];
+  card._hass = { states: { 'image.test': { attributes: { charger: [60, 70] } } } };
+  card._ents = { image: 'image.test' };
+  const svg = { innerHTML: '' };
+  card.shadowRoot = {
+    getElementById: (id) => {
+      if (id === 'mov') return svg;
+      if (id === 'mapwrap') return { getBoundingClientRect: () => ({ width: 200 }) };
+      if (id === 'trailg' || id === 'robotg') return { innerHTML: '' };
+      return null;
+    },
+  };
+  card._ui = { mode: 'all', sel: [], zone: null };
+  card._map.rooms = [];
+  card._rooms = () => [];
+  card._cssScale = () => 1;
+  card._refreshMapFoot = () => {};
+  card._updateTrailOverlay = () => {};
+  card._updateMarker = () => {};
+  card._roomName = () => '';
+  card._paintOverlay();
+  assert.match(svg.innerHTML, /translate\(42\.00 48\.00\)/);
 });
 
 test('Control tab uses the requested labels and state-specific instruction', () => {
