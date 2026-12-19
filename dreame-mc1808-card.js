@@ -1,5 +1,5 @@
 /*!
-Dreame MC1808 Card v3.1.11 — Lovelace card for "Dreame MC1808 Card"
+Dreame MC1808 Card v3.1.12 — Lovelace card for "Dreame MC1808 Card"
 https://github.com/gfrantsau/dreame-mc1808-card
 
 v3.0.1
@@ -59,9 +59,11 @@ v3.1.10
 • Map frames are refreshed without rebuilding the DOM when the map geometry is unchanged, eliminating visual flicker.
 v3.1.11
 • Fixed the live-map animation patch syntax and extended position interpolation to 2.4 seconds so 3-second map frames blend continuously.
+v3.1.12
+• Finalized the live path analyzer and regression coverage after CI verification.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.11';
+const CARD_VERSION = '3.1.12';
 
 const HDR_H = 166;
 const TABS_H = 42;
@@ -1173,7 +1175,7 @@ class DreameMc1808Card extends HTMLElement {
       m.crop = { x: 0, y: 0, w, h };
       m.floorBox = null;
     }
-    m.sprites = this._components(sprite, w, h, 6, 8);
+    m.sprites = this._components(bright, w, h, 6, 8);
   }
 
   _components(mask, w, h, minSize, limit) {

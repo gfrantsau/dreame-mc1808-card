@@ -54,8 +54,8 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.11', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3\.1\.11';/);
+test('version is patch release 3.1.12', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3\.1\.12';/);
 });
 
 test('Zone context shows selected state and Clear instead of coordinates', () => {
@@ -215,6 +215,8 @@ test('live position updater records vacuum coordinates for a smooth trail', () =
   const robotg = {};
   card.shadowRoot = { getElementById: (id) => id === 'robotg' ? robotg : null };
   card._map = { tf: { fwd: (x, y) => [x, y] }, floorBox: [0, 0, 200, 200] };
+  card._hass = { states: { 'vacuum.test': { state: 'cleaning', attributes: {} } } };
+  card._vid = 'vacuum.test';
   card._trailState = 'cleaning';
   card._trailVac = [[10, 10]];
   card._posVac = () => [30, 30];
