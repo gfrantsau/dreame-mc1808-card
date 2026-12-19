@@ -1,9 +1,11 @@
 /*!
-Dreame MC1808 Card v3.1.54 — Lovelace card for "Dreame MC1808 Card"
+Dreame MC1808 Card v3.1.55 — Lovelace card for "Dreame MC1808 Card"
 https://github.com/gfrantsau/dreame-mc1808-card
 
-v3.1.54
-• Reduced the Area/Time/Battery metrics and tightened the Clean header vertically so the Clean/Care/Settings/Control tabs sit higher.
+v3.1.55
+• Increased the spacing from the robot header row to the Area/Time/Battery box.
+• Matched the spacing below the metrics box to the same rhythm and removed the excess empty space before the Clean/Care/Settings/Control tabs.
+• Reduced overall Clean header height.
 
 v3.1.50
 • Reworked map pointer handling into one gesture controller: zoomed panning, room taps and zone drawing no longer compete for the same pointer events.
@@ -162,9 +164,9 @@ v3.1.27
 • Keeps stale raster PATH hidden once shared trail mode has started.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.54';
+const CARD_VERSION = '3.1.55';
 
-const HDR_H = 134;
+const HDR_H = 114;
 const TABS_H = 42;
 const CLEAN_FIXED = 384;
 const DEFAULT_MAP_H = 240;
@@ -421,7 +423,7 @@ ha-icon{--mdc-icon-size:20px;display:inline-flex}
 .scroll::-webkit-scrollbar-thumb{border-radius:8px;background:color-mix(in srgb,var(--acc) 52%,transparent);border:2px solid transparent;background-clip:padding-box}
 .scroll::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--acc) 78%,transparent);background-clip:padding-box}
 
-.hdr{height:var(--hdr-h);padding:9px 16px 7px;display:flex;flex-direction:column;gap:5px;
+.hdr{height:var(--hdr-h);padding:10px 16px;display:flex;flex-direction:column;gap:10px;
   background:radial-gradient(120% 140% at 0% 0%, color-mix(in srgb,var(--acc) 26%,transparent), transparent 62%);}
 .hrow{height:50px;display:flex;align-items:center;gap:12px;flex:none}
 .avatar{position:relative;flex:none;width:50px;height:50px;border-radius:16px;display:grid;place-items:center;
