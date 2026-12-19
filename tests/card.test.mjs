@@ -255,11 +255,15 @@ test('touch zoom controls use large hit targets', () => {
 
 
 test('zoom controls stay enabled at both zoom limits', () => {
-  const match = SOURCE.match(/const zoomControls = controlsOpen[\\s\\S]*?: '';/);
-  assert.ok(match, 'zoom controls block should exist');
-  assert.doesNotMatch(match[0], /data-a="map_zoom_in"[^>]*disabled/);
-  assert.doesNotMatch(match[0], /data-a="map_zoom_out"[^>]*disabled/);
-  assert.doesNotMatch(match[0], /data-a="map_zoom_reset"[^>]*disabled/);
+  const blockStart = SOURCE.indexOf('const zoomControls = controlsOpen');
+  const blockEnd = SOURCE.indexOf("      : '';", blockStart);
+  assert.ok(blockStart >= 0);
+  assert.ok(blockEnd > blockStart);
+  const block = SOURCE.slice(blockStart, blockEnd);
+  assert.match(block, /data-a="map_zoom_in"/);
+  assert.match(block, /data-a="map_zoom_out"/);
+  assert.match(block, /data-a="map_zoom_reset"/);
+  assert.doesNotMatch(block, /disabled/);
 });
 
 test('zoom boundary presses keep zoom within the configured range', () => {
