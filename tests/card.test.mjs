@@ -127,7 +127,6 @@ test('active cleaning uses the dense Xiaomi raster path while completed states u
   const card = new Card();
   card._trailSession = 'session-1';
   card._trailVac = [[1, 2]];
-  card._state = undefined;
   card._suppressRasterPath = true;
 
   // Access through a small state-bearing stub because _state is a getter.
