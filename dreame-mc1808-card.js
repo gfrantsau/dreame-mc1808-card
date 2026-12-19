@@ -33,9 +33,12 @@ v3.1.1
 • Removed the Overall wear block from Care and moved the consumable reset note directly below Consumables.
 • Map diagnostics now shows only Last updated; Rooms and Map error rows were removed.
 • Exit manual mode is only available while manual control is active.
+v3.1.2
+• Exit manual mode is always visible and disabled until manual control is active.
+• Zone selection now shows "Zone selected" with a Clear action instead of raw coordinates.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.1';
+const CARD_VERSION = '3.1.2';
 
 const HDR_H = 166;
 const TABS_H = 42;
@@ -160,7 +163,7 @@ const I18N = {
     started: 'Команда отправлена', need_rooms: 'Выберите хотя бы одну комнату', need_zone: 'Сначала нарисуйте зону',
     need_map: 'Для выбора комнат и зон нужна карта',
     not_found: 'Не найден пылесос Dreame MC1808. Укажите entity в настройках карты.',
-    zone: 'Зона', selected: 'Выбрано', dock: 'База',
+    zone: 'Зона', zone_selected: 'Зона выбрана', selected: 'Выбрано', dock: 'База',
     modes: {
       'Idle': 'Ожидание', 'Paused': 'Пауза', 'Auto clean': 'Авто-уборка', 'Back home': 'Возврат на базу',
       'Partial clean': 'Частичная уборка', 'Follow wall': 'Вдоль стен', 'Charging': 'Зарядка',
@@ -220,7 +223,7 @@ const I18N = {
     started: 'Command sent', need_rooms: 'Select at least one room', need_zone: 'Draw a zone first',
     need_map: 'Room and zone selection needs the map',
     not_found: 'No Dreame MC1808 vacuum found. Set the entity in the card config.',
-    zone: 'Zone', selected: 'Selected', dock: 'Dock',
+    zone: 'Zone', zone_selected: 'Zone selected', selected: 'Selected', dock: 'Dock',
     modes: {}, faults: {},
   },
 };
@@ -844,8 +847,10 @@ class DreameMc1808Card extends HTMLElement {
     }
     if (ui.mode === 'zone') {
       if (ui.zone?.vac) {
-        const [x1, y1, x2, y2] = ui.zone.vac;
-        return `<div class="ctxnote"><ha-icon icon="mdi:vector-rectangle"></ha-icon>${this.t('zone')} <code>${x1}, ${y1} → ${x2}, ${y2}</code></div>`;
+        return `<div class="chips">
+          <div class="chip on"><ha-icon icon="mdi:vector-rectangle"></ha-icon>${this.t('zone_selected')}</div>
+          <button class="chip ghost" data-a="zone_clear"><ha-icon icon="mdi:close"></ha-icon>${this.t('clear')}</button>
+        </div>`;
       }
       return `<div class="ctxnote"><ha-icon icon="mdi:gesture-tap"></ha-icon>${esc(this._map ? this.t('hint_zone') : this.t('need_map'))}</div>`;
     }
@@ -986,7 +991,7 @@ class DreameMc1808Card extends HTMLElement {
           <button class="btn" data-hold="spin_r"><ha-icon icon="mdi:rotate-right"></ha-icon>${esc(this.t('spin_r'))}</button>
         </div>
       </div>
-      ${this._remoteActive ? `<div class="block"><div style="height:46px"><button class="btn" data-a="manual_exit"><ha-icon icon="mdi:exit-to-app"></ha-icon>${this.t('manual_exit')}</button></div></div>` : ''}`;
+      <div class="block"><div style="height:46px"><button class="btn" data-a="manual_exit" ${this._remoteActive ? '' : 'disabled'}><ha-icon icon="mdi:exit-to-app"></ha-icon>${this.t('manual_exit')}</button></div></div>`;
   }
 
   _ago(iso) {
@@ -1632,6 +1637,7 @@ class DreameMc1808Card extends HTMLElement {
       case 'room': { const r = this._rooms().find((x) => String(x.id) === v); if (r) this._toggleRoom(r.id); break; }
       case 'rooms_all': ui.sel = this._rooms().map((r) => r.id); this._scheduleCompose(); this._paintOverlay(); this._render(); break;
       case 'rooms_clear': ui.sel = []; this._scheduleCompose(); this._paintOverlay(); this._render(); break;
+      case 'zone_clear': ui.zone = null; this._paintOverlay(); this._render(); break;
       case 'fan': ui.fanOpt = { v, t: Date.now() }; this._render(); this._f(this._vac('set_fan_speed', { fan_speed: v })); break;
       case 'water':
         if (this._ents.water) { ui.waterOpt = { v, t: Date.now() }; this._render(); this._f(this._call('select', 'select_option', { option: v }, { entity_id: this._ents.water })); }
