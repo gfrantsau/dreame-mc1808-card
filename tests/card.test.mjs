@@ -67,22 +67,20 @@ test('map controls use a lock and reveal plus/minus only when unlocked', () => {
   card._ui = { mapToolsOpen: false, mapZoom: 1 };
   card._ents = {};
   card._map = { crop: { x: 0, y: 0, w: 100, h: 100 } };
+  const maparea = { innerHTML: '' };
+  const mapwrap = {
+    style: {},
+    getBoundingClientRect: () => ({ width: 100, height: 100 }),
+    addEventListener() {},
+  };
   card.shadowRoot = {
-    getElementById: (id) => {
-      if (id === 'maparea') return { innerHTML: '' };
-      if (id === 'mapwrap') return {
-        style: {},
-        getBoundingClientRect: () => ({ width: 100, height: 100 }),
-        addEventListener() {},
-      };
-      return null;
-    },
+    getElementById: (id) => id === 'maparea' ? maparea : id === 'mapwrap' ? mapwrap : null,
   };
   card._fitMapWrap = () => {};
   card._scheduleCompose = () => {};
   card._paintOverlay = () => {};
   card._buildMapDom();
-  let html = card.shadowRoot.getElementById('maparea').innerHTML;
+  let html = maparea.innerHTML;
   assert.match(html, /mdi:lock/);
   assert.doesNotMatch(html, /data-a="map_zoom_in"/);
   assert.doesNotMatch(html, /data-a="map_zoom_out"/);
