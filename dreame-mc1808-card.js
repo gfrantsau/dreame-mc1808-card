@@ -1,5 +1,5 @@
 /*!
-Dreame MC1808 Card v3.1.12 — Lovelace card for "Dreame MC1808 Card"
+Dreame MC1808 Card v3.1.13 — Lovelace card for "Dreame MC1808 Card"
 https://github.com/gfrantsau/dreame-mc1808-card
 
 v3.0.1
@@ -61,9 +61,12 @@ v3.1.11
 • Fixed the live-map animation patch syntax and extended position interpolation to 2.4 seconds so 3-second map frames blend continuously.
 v3.1.12
 • Finalized the live path analyzer and regression coverage after CI verification.
+v3.1.13
+• Clears the previous cleaning path immediately when a new cleaning session starts.
+• Keeps the path when resuming from Pause and reveals the new path after the first fresh map frame arrives.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.12';
+const CARD_VERSION = '3.1.13';
 
 const HDR_H = 166;
 const TABS_H = 42;
@@ -518,7 +521,7 @@ class DreameMc1808Card extends HTMLElement {
     this._toastTimer = null; this._tick = null; this._hold = null; this._remoteActive = false;
     this._lastRefs = null;
     this._dispPos = null; this._posTarget = null; this._posAnim = null; this._posKind = 'none';
-    this._trailVac = []; this._trailState = null;
+    this._trailVac = []; this._trailState = null; this._suppressRasterPath = false; this._pendingCleanMapKey = null;
     this._ro = null; this._composeRaf = null; this._posTick = null;
   }
 
@@ -535,7 +538,7 @@ class DreameMc1808Card extends HTMLElement {
     this._ui.tab = ['clean', 'care', 'settings', 'manual'].includes(this._cfg.default_tab) ? this._cfg.default_tab : 'clean';
     this._vid = config.entity || null;
     this._resolvedAt = 0; this._cache = {}; this._lastRefs = null; this._built = false;
-    this._trailVac = []; this._trailState = null; this._dispPos = null; this._posTarget = null;
+    this._trailVac = []; this._trailState = null; this._suppressRasterPath = false; this._pendingCleanMapKey = null; this._dispPos = null; this._posTarget = null;
     this.style.setProperty('--map-h', `${clamp(Number(this._cfg.map_height) || DEFAULT_MAP_H, 160, 520)}px`);
     if (this._hass) this._render();
   }
@@ -551,6 +554,11 @@ class DreameMc1808Card extends HTMLElement {
     const prev = this._lastRefs;
     this._lastRefs = refs;
     if (prev && prev.length === refs.length && refs.every((r, i) => r === prev[i])) return;
+
+    const prevVacuumState = prev?.[0]?.state;
+    const nextVacuumState = hass.states[this._vid]?.state;
+    this._handleCleaningSessionTransition(prevVacuumState, nextVacuumState);
+
     this._render();
     this._updateLivePosition();
   }
@@ -594,6 +602,24 @@ class DreameMc1808Card extends HTMLElement {
   }
   t(k) { return I18N[this._lang][k] ?? I18N.en[k] ?? k; }
   tt(g, k) { return (I18N[this._lang][g] || {})[k] ?? k; }
+
+  _handleCleaningSessionTransition(previousState, nextState) {
+    if (nextState !== 'cleaning') return;
+
+    const newSession = previousState
+      && previousState !== 'cleaning'
+      && previousState !== 'paused';
+
+    if (!newSession) return;
+
+    this._trailVac = [];
+    this._trailState = null;
+    this._stopPosAnim();
+    this._dispPos = null;
+    this._posTarget = null;
+    this._suppressRasterPath = true;
+    this._pendingCleanMapKey = this._mapKey;
+  }
 
   _ensureVacuum() {
     if (this._vid && this._hass.states[this._vid]) return;
@@ -1084,6 +1110,10 @@ class DreameMc1808Card extends HTMLElement {
       let src = null;
       try { src = cx.getImageData(0, 0, w, h); } catch (e) { src = null; }
       this._map = { w, h, src, im, owner: null, rooms: [], tfCal: makeTransform(img.attributes.calibration_points), tf: null, crop: null, floor: null, path: null, bright: null, sprites: [] };
+      if (this._suppressRasterPath && myKey !== this._pendingCleanMapKey) {
+        this._suppressRasterPath = false;
+        this._pendingCleanMapKey = null;
+      }
       this._map.tf = this._map.tfCal;
       this._detectRooms();
       this._analyze();
@@ -1394,7 +1424,7 @@ class DreameMc1808Card extends HTMLElement {
       let col = mix3(SURF_A, SURF_B, (x / W) * 0.45 + (y / H) * 0.55);
       if (x % g === 0 || y % g === 0) col = mix3(col, GRID_COL, 0.30);
       if (rm && rm[p + 3] > 30) col = mix3(col, [rm[p], rm[p + 1], rm[p + 2]], (rm[p + 3] / 255) * (this._ui.sel.length ? 0.62 : 0.48));
-      const pa = smoothstep(0.22, 0.72, pm[p + 3] / 255);
+      const pa = this._suppressRasterPath ? 0 : smoothstep(0.22, 0.72, pm[p + 3] / 255);
       if (pa > 0.001) col = mix3(col, pathCol, pa * 0.92);
       const edge = c0 > 0.5 && (
         (x > 0 ? cov[i - 1] : 0) < 0.5 || (x < W - 1 ? cov[i + 1] : 0) < 0.5 ||

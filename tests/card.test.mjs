@@ -54,8 +54,8 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.12', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3\.1\.12';/);
+test('version is patch release 3.1.13', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3\.1\.13';/);
 });
 
 test('Zone context shows selected state and Clear instead of coordinates', () => {
@@ -190,6 +190,30 @@ test('live position updater retargets the robot marker without a full card rende
   assert.deepEqual(Array.from(card._posTarget), [40, 55]);
   assert.equal(card._posKind, 'live');
   assert.equal(animations, 1);
+});
+
+test('new cleaning session clears the previous path but pause/resume preserves it', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+
+  card._mapKey = 'old-map';
+  card._trailVac = [[1, 2], [3, 4]];
+  card._trailState = 'cleaning';
+  card._suppressRasterPath = false;
+
+  card._handleCleaningSessionTransition('docked', 'cleaning');
+
+  assert.deepEqual(Array.from(card._trailVac), []);
+  assert.equal(card._trailState, null);
+  assert.equal(card._suppressRasterPath, true);
+  assert.equal(card._pendingCleanMapKey, 'old-map');
+
+  card._trailVac = [[5, 6]];
+  card._suppressRasterPath = false;
+  card._handleCleaningSessionTransition('paused', 'cleaning');
+
+  assert.deepEqual(Array.from(card._trailVac.at(-1)), [5, 6]);
+  assert.equal(card._suppressRasterPath, false);
 });
 
 test('map path detection uses the parser PATH color and ignores bright wall pixels', () => {
