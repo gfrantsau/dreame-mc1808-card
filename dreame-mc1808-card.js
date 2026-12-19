@@ -120,7 +120,7 @@ v3.1.27
 • Keeps stale raster PATH hidden once shared trail mode has started.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.33';
+const CARD_VERSION = '3.1.35';
 
 const HDR_H = 166;
 const TABS_H = 42;
