@@ -117,9 +117,13 @@ test('map plus/minus controls change zoom in 0.1 steps and stay bounded', () => 
 test('map zoom keeps the map centered while changing its rendered size', () => {
   const { Card } = loadCardClass();
   const card = new Card();
-  const area = { clientWidth: 400, clientHeight: 300 };
+  const viewport = { clientWidth: 400, clientHeight: 300, scrollWidth: 780, scrollHeight: 400, scrollLeft: 0, scrollTop: 0 };
+  const stage = { style: {}, scrollWidth: 780, scrollHeight: 400 };
   const wrap = { style: {} };
-  card.shadowRoot = { getElementById: (id) => id === 'maparea' ? area : id === 'mapwrap' ? wrap : null };
+  card.shadowRoot = {
+    getElementById: (id) => id === 'maparea' ? { clientWidth: 400, clientHeight: 300 } :
+      id === 'mapviewport' ? viewport : id === 'mapstage' ? stage : id === 'mapwrap' ? wrap : null,
+  };
   card._map = { crop: { x: 0, y: 0, w: 100, h: 50 } };
   card._ui = { mapZoom: 1 };
   card._scheduleCompose = () => {};
@@ -129,16 +133,18 @@ test('map zoom keeps the map centered while changing its rendered size', () => {
   assert.equal(wrap.style.height, '190px');
   assert.equal(wrap.style.left, '10px');
   assert.equal(wrap.style.top, '55px');
+  assert.equal(stage.style.width, '400px');
+  assert.equal(stage.style.height, '300px');
 
   card._ui.mapZoom = 2;
   card._fitMapWrap();
   assert.equal(wrap.style.width, '760px');
   assert.equal(wrap.style.height, '380px');
-  assert.equal(wrap.style.left, '-180px');
-  assert.equal(wrap.style.top, '-40px');
+  assert.equal(wrap.style.left, '10px');
+  assert.equal(wrap.style.top, '10px');
+  assert.equal(stage.style.width, '780px');
+  assert.equal(stage.style.height, '400px');
 });
-
-
 test('movement trail keeps points inside the map crop even when outside the detected floor box', () => {
   const { Card } = loadCardClass();
   const card = new Card();
