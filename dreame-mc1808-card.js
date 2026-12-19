@@ -2,6 +2,9 @@
 Dreame MC1808 Card v3.1.46 — Lovelace card for "Dreame MC1808 Card"
 https://github.com/gfrantsau/dreame-mc1808-card
 
+v3.1.47
+• Switched map movement rendering to Xiaomi raster-path only; the canonical integration trail is no longer rendered by the card.
+• A new cleaning session hides the previous raster-path immediately and reveals the path again when the first fresh map frame arrives.
 v3.1.46
 • Removed the Regenerate map action from the card; map regeneration remains available from the integration button.
 • Restored the Xiaomi raster cleaning path as a live density layer during active cleaning while keeping the canonical saved trail authoritative after cleaning.
@@ -147,7 +150,7 @@ v3.1.27
 • Keeps stale raster PATH hidden once shared trail mode has started.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.46';
+const CARD_VERSION = '3.1.47';
 
 const HDR_H = 166;
 const TABS_H = 42;
@@ -604,7 +607,7 @@ class DreameMc1808Card extends HTMLElement {
     this._toastTimer = null; this._tick = null; this._hold = null; this._remoteActive = false;
     this._lastRefs = null;
     this._dispPos = null; this._posTarget = null; this._posAnim = null; this._posKind = 'none';
-    this._trailVac = []; this._trailSession = null; this._trailVisibleCount = 0; this._trailPendingTargetIndex = -1; this._suppressRasterPath = false;
+    this._rasterPathSession = null; this._rasterPathVisible = true; this._rasterPathHideRevision = null;
     this._lastRobotVac = null;
     this._lastChargerVac = null;
     this._ro = null; this._composeRaf = null; this._posTick = null;
@@ -625,7 +628,7 @@ class DreameMc1808Card extends HTMLElement {
     this._ui.mapToolsOpen = false;
     this._ui.mapZoom = 1;
     this._resolvedAt = 0; this._cache = {}; this._lastRefs = null; this._built = false;
-    this._trailVac = []; this._trailSession = null; this._trailVisibleCount = 0; this._trailPendingTargetIndex = -1; this._suppressRasterPath = false; this._lastRobotVac = null; this._lastChargerVac = null; this._dispPos = null; this._posTarget = null;
+    this._rasterPathSession = null; this._rasterPathVisible = true; this._rasterPathHideRevision = null; this._lastRobotVac = null; this._lastChargerVac = null; this._dispPos = null; this._posTarget = null;
     this.style.setProperty('--map-h', `${clamp(Number(this._cfg.map_height) || DEFAULT_MAP_H, 160, 520)}px`);
     if (this._hass) this._render();
   }
@@ -1129,74 +1132,28 @@ class DreameMc1808Card extends HTMLElement {
     return `${Math.floor(hh / 24)} ${this._lang === 'ru' ? 'дн.' : 'd'} ${this.t('ago')}`;
   }
 
-  _syncSharedTrail(img) {
-    const attrs = img?.attributes || {};
-    const shared = Array.isArray(attrs.movement_trail) ? attrs.movement_trail : null;
-    const session = attrs.movement_trail_session || null;
-    if (!shared || !session) return;
+  _syncRasterSession(img, revision) {
+    const session = img?.attributes?.movement_trail_session || null;
+    if (!session) return;
 
-    const normalized = [];
-    for (const point of shared) {
-      const [x, y] = asXY(point);
-      if (Number.isFinite(x) && Number.isFinite(y)) normalized.push([x, y]);
+    if (this._rasterPathSession === null) {
+      this._rasterPathSession = session;
+      this._rasterPathVisible = true;
+      this._rasterPathHideRevision = null;
+      return;
     }
 
-    if (session !== this._trailSession) {
-      this._trailSession = session;
-      this._trailVac = normalized;
-      const completedSession = ['docked', 'idle', 'error'].includes(this._state);
-      this._trailVisibleCount = completedSession ? normalized.length : 0;
-      this._trailPendingTargetIndex = -1;
-    } else if (normalized.length > 0 || this._trailVac.length === 0) {
-      this._trailVac = normalized;
-      if (['docked', 'idle', 'error'].includes(this._state)) {
-        this._trailVisibleCount = normalized.length;
-        this._trailPendingTargetIndex = -1;
-      } else {
-        this._trailVisibleCount = Math.min(this._trailVisibleCount, normalized.length);
-        if (
-          this._trailPendingTargetIndex >= normalized.length
-          || this._trailPendingTargetIndex < this._trailVisibleCount
-        ) {
-          this._trailPendingTargetIndex = -1;
-        }
-      }
+    if (session !== this._rasterPathSession) {
+      this._rasterPathSession = session;
+      this._rasterPathVisible = false;
+      this._rasterPathHideRevision = revision;
+      return;
     }
 
-    // During active cleaning, the Xiaomi map frame itself carries the dense
-    // cleaning raster. Use it as the live visual layer while keeping the
-    // integration-owned trail authoritative for saved/completed sessions.
-    const liveRaster = this._state === 'cleaning' && this._trailVac.length > 0;
-    this._suppressRasterPath = !liveRaster;
-  }
-
-  _trailTargetIndexForFix(fix) {
-    if (
-      !fix
-      || fix.kind !== 'live'
-      || !Array.isArray(fix.vac)
-      || fix.vac.length < 2
-      || this._trailVisibleCount >= this._trailVac.length
-    ) {
-      return -1;
+    if (!this._rasterPathVisible && revision !== this._rasterPathHideRevision) {
+      this._rasterPathVisible = true;
+      this._rasterPathHideRevision = null;
     }
-
-    const lastIndex = this._trailVac.length - 1;
-    const target = this._trailVac[lastIndex];
-    const distance = Math.hypot(
-      target[0] - fix.vac[0],
-      target[1] - fix.vac[1],
-    );
-
-    return distance <= 3 ? lastIndex : -1;
-  }
-
-  _commitReachedTrailPoint(index) {
-    if (!Number.isInteger(index) || index < 0) return;
-    if (index + 1 <= this._trailVisibleCount) return;
-    this._trailVisibleCount = Math.min(index + 1, this._trailVac.length);
-    this._trailPendingTargetIndex = -1;
-    this._updateTrailOverlay();
   }
 
   /* ================= MAP ================= */
@@ -1204,7 +1161,8 @@ class DreameMc1808Card extends HTMLElement {
     const area = this.shadowRoot.getElementById('maparea');
     if (!area) return;
     const img = this._s('image');
-    this._syncSharedTrail(img);
+    const revision = img?.attributes?.map_fetched_at || img?.attributes?.entity_picture || img?.last_updated || null;
+    this._syncRasterSession(img, revision);
     const hasMap = img && img.state !== 'unavailable' && img.attributes?.entity_picture;
     if (!hasMap) {
       this._teardownMap();
@@ -1214,7 +1172,6 @@ class DreameMc1808Card extends HTMLElement {
       this._refreshMapFoot();
       return;
     }
-    const revision = img.attributes.map_fetched_at || img.last_updated || img.attributes.entity_picture;
     const calibration = img.attributes.calibration_points || [];
     const key = `${img.state}|${revision}|${JSON.stringify(calibration)}`;
     if (key !== this._mapKey) { this._mapKey = key; this._loadMap(img); }
@@ -1594,7 +1551,7 @@ class DreameMc1808Card extends HTMLElement {
       let col = mix3(SURF_A, SURF_B, (x / W) * 0.45 + (y / H) * 0.55);
       if (x % g === 0 || y % g === 0) col = mix3(col, GRID_COL, 0.30);
       if (rm && rm[p + 3] > 30) col = mix3(col, [rm[p], rm[p + 1], rm[p + 2]], (rm[p + 3] / 255) * (this._ui.sel.length ? 0.62 : 0.48));
-      const pa = this._suppressRasterPath ? 0 : smoothstep(0.22, 0.72, pm[p + 3] / 255);
+      const pa = this._rasterPathVisible ? smoothstep(0.22, 0.72, pm[p + 3] / 255) : 0;
       if (pa > 0.001) col = mix3(col, pathCol, pa * 0.92);
       const edge = c0 > 0.5 && (
         (x > 0 ? cov[i - 1] : 0) < 0.5 || (x < W - 1 ? cov[i + 1] : 0) < 0.5 ||
@@ -1769,47 +1726,6 @@ class DreameMc1808Card extends HTMLElement {
   }
 
 
-  _trailPath(points) {
-    if (points.length < 2) return '';
-    return `M ${points.map(([x, y]) => `${x.toFixed(2)} ${y.toFixed(2)}`).join(' L ')}`;
-  }
-
-  _updateTrailOverlay() {
-    const m = this._map;
-    const g = this.shadowRoot.getElementById('trailg');
-    if (!m?.tf || !g) return;
-
-    const canonical = [];
-    const visible = this._trailVac.slice(0, Math.min(this._trailVisibleCount, this._trailVac.length));
-
-    const charger = this._chargerVac();
-    if (charger) {
-      const p = m.tf.fwd(charger[0], charger[1]);
-      if (this._inPlan(p[0], p[1]) || this._inCrop(p[0], p[1])) canonical.push(p);
-    }
-
-    for (const vac of visible) {
-      const p = m.tf.fwd(vac[0], vac[1]);
-      if (!this._inPlan(p[0], p[1]) && !this._inCrop(p[0], p[1])) continue;
-      const previous = canonical.at(-1);
-      if (!previous || Math.hypot(p[0] - previous[0], p[1] - previous[1]) > 1) {
-        canonical.push(p);
-      }
-    }
-
-    const points = canonical;
-    if (points.length < 2) {
-      g.innerHTML = '';
-      return;
-    }
-
-    const d = this._trailPath(points);
-    const s = this._cssScale();
-    const band = 8 / s;
-    const core = 2.3 / s;
-    g.innerHTML = `<path d="${d}" fill="none" stroke="#93c2ee" stroke-width="${band.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round" opacity=".18"/><path d="${d}" fill="none" stroke="#93c2ee" stroke-width="${core.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round" opacity=".55"/>`;
-  }
-
   _updateLivePosition() {
     const m = this._map;
     if (!m?.tf || !this.shadowRoot?.getElementById('robotg')) return;
@@ -1819,23 +1735,19 @@ class DreameMc1808Card extends HTMLElement {
       return;
     }
     const next = fix.p;
-    const trailTargetIndex = this._trailTargetIndexForFix(fix);
     this._posKind = fix.kind;
     const moved = !this._posTarget || Math.hypot(next[0] - this._posTarget[0], next[1] - this._posTarget[1]) > 0.25;
     if (!this._posTarget) {
       this._posTarget = [...next];
       this._dispPos = [...next];
-      if (trailTargetIndex >= 0) this._commitReachedTrailPoint(trailTargetIndex);
       this._updateMarker();
       return;
     }
     this._posTarget = [...next];
     if (moved) {
-      this._trailPendingTargetIndex = trailTargetIndex;
       this._startPosAnim();
     } else if (!this._posAnim) {
       this._dispPos = [...next];
-      if (trailTargetIndex >= 0) this._commitReachedTrailPoint(trailTargetIndex);
       this._updateMarker();
     }
   }
@@ -1845,12 +1757,10 @@ class DreameMc1808Card extends HTMLElement {
       cancelAnimationFrame(this._posAnim);
       this._posAnim = null;
     }
-    this._trailPendingTargetIndex = -1;
   }
 
-  _startPosAnim(targetTrailIndex = this._trailPendingTargetIndex) {
+  _startPosAnim() {
     this._stopPosAnim();
-    this._trailPendingTargetIndex = targetTrailIndex;
     const from = this._dispPos ? [...this._dispPos] : [...this._posTarget];
     const to = this._posTarget, t0 = performance.now(), dur = 2400;
     const step = (now) => {
@@ -1861,16 +1771,12 @@ class DreameMc1808Card extends HTMLElement {
       else {
         this._posAnim = null;
         this._dispPos = [...to];
-        if (this._state === 'cleaning' && this._trailPendingTargetIndex >= 0) {
-          this._commitReachedTrailPoint(this._trailPendingTargetIndex);
-        } else {
-          this._trailPendingTargetIndex = -1;
-        }
         this._updateMarker();
       }
     };
     this._posAnim = requestAnimationFrame(step);
   }
+
   _updateMarker() {
     const m = this._map;
     const g = this.shadowRoot.getElementById('robotg');
@@ -1881,7 +1787,6 @@ class DreameMc1808Card extends HTMLElement {
     const c = m.crop;
     const rx = clamp(this._dispPos[0], c.x + ring * 0.6, c.x + c.w - ring * 0.6);
     const ry = clamp(this._dispPos[1], c.y + ring * 0.6, c.y + c.h - ring * 0.6);
-    this._updateTrailOverlay();
     const stale = this._posKind === 'stale';
     g.innerHTML = `<g transform="translate(${rx.toFixed(2)} ${ry.toFixed(2)})" opacity="${stale ? '.55' : '1'}">
       <circle r="${ring.toFixed(2)}" fill="none" stroke="var(--acc)" stroke-width="${sw.toFixed(2)}" opacity=".85"
@@ -1962,9 +1867,8 @@ class DreameMc1808Card extends HTMLElement {
         out += `<circle cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${(4 / s).toFixed(2)}" fill="#fff" stroke="var(--acc)" stroke-width="${(1.6 / s).toFixed(2)}"/>`;
       });
     }
-    out += '<g id="trailg"></g><g id="robotg"></g>';
+    out += '<g id="robotg"></g>';
     svg.innerHTML = out;
-    this._updateTrailOverlay();
 
     const fix = this._resolveRobot();
     if (fix) {
