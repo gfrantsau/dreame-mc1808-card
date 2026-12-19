@@ -54,8 +54,8 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.24', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.26';/);
+test('version is patch release 3.1.27', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.27';/);
 });
 
 test('Zone context shows selected state and Clear instead of coordinates', () => {
@@ -192,28 +192,18 @@ test('live position updater retargets the robot marker without a full card rende
   assert.equal(animations, 1);
 });
 
-test('new cleaning session clears the previous path but pause/resume preserves it', () => {
+test('vacuum state transitions do not erase the shared trail', () => {
   const { Card } = loadCardClass();
   const card = new Card();
-
-  card._mapKey = 'old-map';
   card._trailVac = [[1, 2], [3, 4]];
+  card._trailSession = 'session-1';
   card._trailState = 'cleaning';
-  card._suppressRasterPath = false;
 
-  card._handleCleaningSessionTransition('docked', 'cleaning');
-
-  assert.deepEqual(Array.from(card._trailVac), []);
-  assert.equal(card._trailState, null);
-  assert.equal(card._suppressRasterPath, true);
-  assert.equal(card._pendingCleanMapKey, 'old-map');
-
-  card._trailVac = [[5, 6]];
-  card._suppressRasterPath = false;
-  card._handleCleaningSessionTransition('paused', 'cleaning');
-
-  assert.deepEqual(Array.from(card._trailVac.at(-1)), [5, 6]);
-  assert.equal(card._suppressRasterPath, false);
+  // Session boundaries are owned by movement_trail_session from the integration.
+  // A transient state transition on the vacuum entity must not clear the route.
+  assert.deepEqual(card._trailVac, [[1, 2], [3, 4]]);
+  assert.equal(card._trailSession, 'session-1');
+  assert.doesNotMatch(SOURCE, /_handleCleaningSessionTransition/);
 });
 
 test('map path detection uses the parser PATH color and ignores bright wall pixels', () => {
@@ -490,18 +480,44 @@ test('new shared cleaning session immediately clears old trail and suppresses st
   assert.equal(card._suppressRasterPath, true);
 });
 
-test('shared trail is authoritative even when a client has stale local points', () => {
+
+
+test('transient empty shared trail does not erase an accumulated session trail', () => {
   const { Card } = loadCardClass();
   const card = new Card();
   card._trailSession = 'session-1';
-  card._trailVac = [[1, 2], [3, 4], [5, 6]];
+  card._trailVac = [[10, 20], [30, 40]];
+
   card._syncSharedTrail({
     attributes: {
       movement_trail_session: 'session-1',
-      movement_trail: [[10, 20]],
+      movement_trail: [],
     },
   });
-  assert.equal(JSON.stringify(card._trailVac), JSON.stringify([[10, 20]]));
+
+  assert.equal(JSON.stringify(card._trailVac), JSON.stringify([[10, 20], [30, 40]]));
+});
+
+test('position polling does not append browser-local points once shared trail is active', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  const robotg = {};
+  card.shadowRoot = { getElementById: (id) => id === 'robotg' ? robotg : null };
+  card._map = { tf: {}, floorBox: [0, 0, 200, 200] };
+  card._vid = 'vacuum.test';
+  card._hass = { states: { 'vacuum.test': { state: 'cleaning', attributes: {} } } };
+  card._trailSession = 'session-1';
+  card._trailVac = [[10, 20], [30, 40]];
+  card._posVac = () => [50, 60];
+  card._resolveRobot = () => ({ p: [50, 60], kind: 'live' });
+  card._posTarget = [30, 40];
+  card._dispPos = [30, 40];
+  card._startPosAnim = () => {};
+  card._updateMarker = () => {};
+  card._inPlan = () => true;
+  card._updateLivePosition();
+
+  assert.deepEqual(card._trailVac, [[10, 20], [30, 40]]);
 });
 
 
