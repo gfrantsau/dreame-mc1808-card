@@ -1,5 +1,5 @@
 /*!
-Dreame MC1808 Card v3.1.24 — Lovelace card for "Dreame MC1808 Card"
+Dreame MC1808 Card v3.1.27 — Lovelace card for "Dreame MC1808 Card"
 https://github.com/gfrantsau/dreame-mc1808-card
 
 v3.0.1
@@ -95,9 +95,13 @@ v3.1.25
 v3.1.24
 • Syncs the movement trail from the shared integration `image` entity so all devices render the same cleaning route.
 • Preserves local interpolation between shared trail updates without allowing one browser to diverge from the persisted route.
+v3.1.27
+• Makes the integration movement session the sole authority for trail resets; transient vacuum-state changes can no longer erase a valid trail mid-clean.
+• Ignores transient empty shared-trail updates inside an existing session so an accumulated route cannot disappear during or after cleaning.
+• Keeps stale raster PATH hidden once shared trail mode has started.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.26';
+const CARD_VERSION = '3.1.27';
 
 const HDR_H = 166;
 const TABS_H = 42;
@@ -584,10 +588,6 @@ class DreameMc1808Card extends HTMLElement {
     this._lastRefs = refs;
     if (prev && prev.length === refs.length && refs.every((r, i) => r === prev[i])) return;
 
-    const prevVacuumState = prev?.[0]?.state;
-    const nextVacuumState = hass.states[this._vid]?.state;
-    this._handleCleaningSessionTransition(prevVacuumState, nextVacuumState);
-
     this._render();
     this._updateLivePosition();
   }
@@ -631,24 +631,6 @@ class DreameMc1808Card extends HTMLElement {
   }
   t(k) { return I18N[this._lang][k] ?? I18N.en[k] ?? k; }
   tt(g, k) { return (I18N[this._lang][g] || {})[k] ?? k; }
-
-  _handleCleaningSessionTransition(previousState, nextState) {
-    if (nextState !== 'cleaning') return;
-
-    const newSession = previousState
-      && previousState !== 'cleaning'
-      && previousState !== 'paused';
-
-    if (!newSession) return;
-
-    this._trailVac = [];
-    this._trailState = null;
-    this._stopPosAnim();
-    this._dispPos = null;
-    this._posTarget = null;
-    this._suppressRasterPath = true;
-    this._pendingCleanMapKey = this._mapKey;
-  }
 
   _ensureVacuum() {
     if (this._vid && this._hass.states[this._vid]) return;
@@ -1113,6 +1095,10 @@ class DreameMc1808Card extends HTMLElement {
     }
     if (session && !this._trailSession) this._trailSession = session;
     if (session) this._suppressRasterPath = true;
+
+    // Once a shared session has accumulated points, an empty state update can be
+    // transient (state propagation/race) and must not erase the authoritative route.
+    if (normalized.length === 0 && this._trailVac.length > 0) return;
     this._trailVac = normalized;
   }
 
@@ -1161,10 +1147,6 @@ class DreameMc1808Card extends HTMLElement {
       let src = null;
       try { src = cx.getImageData(0, 0, w, h); } catch (e) { src = null; }
       this._map = { w, h, src, im, owner: null, rooms: [], tfCal: makeTransform(img.attributes.calibration_points), tf: null, crop: null, floor: null, path: null, bright: null, sprites: [] };
-      if (this._suppressRasterPath && myKey !== this._pendingCleanMapKey) {
-        this._suppressRasterPath = false;
-        this._pendingCleanMapKey = null;
-      }
       this._map.tf = this._map.tfCal;
       this._detectRooms();
       this._analyze();
@@ -1694,7 +1676,7 @@ class DreameMc1808Card extends HTMLElement {
     if (!m?.tf || !this.shadowRoot?.getElementById('robotg')) return;
     const state = this._state;
     this._trailState = state;
-    if (state === 'cleaning' || state === 'returning') {
+    if (!this._trailSession && (state === 'cleaning' || state === 'returning')) {
       const vp = this._posVac();
       if (vp) this._appendTrailPoint(vp);
     }
