@@ -4,6 +4,12 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version, for example 3.0.9'
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -19,13 +25,39 @@ jobs:
         with:
           fetch-depth: 1
 
-      - name: Verify tag matches card version
+      - name: Resolve release version
+        id: version
         env:
-          TAG_NAME: ${{ github.ref_name }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
           set -euo pipefail
 
-          expected_version="${TAG_NAME#v}"
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            version="$INPUT_VERSION"
+            tag="v$version"
+          else
+            tag="$REF_NAME"
+            version="${tag#v}"
+          fi
+
+          case "$version" in
+            ''|*[!0-9.]*)
+              echo "Invalid version: $version"
+              exit 1
+              ;;
+          esac
+
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Verify tag matches card version
+        env:
+          EXPECTED_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+
           actual_version="$(sed -n "s/^const CARD_VERSION = '\([^']*\)';$/\1/p" dreame-mc1808-card.js | head -n 1)"
 
           if [ -z "$actual_version" ]; then
@@ -33,18 +65,26 @@ jobs:
             exit 1
           fi
 
-          echo "Tag version:    $expected_version"
-          echo "Card version:   $actual_version"
+          echo "Release version: $EXPECTED_VERSION"
+          echo "Card version:    $actual_version"
 
-          if [ "$expected_version" != "$actual_version" ]; then
-            echo "Tag and CARD_VERSION do not match."
+          if [ "$EXPECTED_VERSION" != "$actual_version" ]; then
+            echo "Release version and CARD_VERSION do not match."
             exit 1
           fi
 
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
+          TAG_NAME: ${{ steps.version.outputs.tag }}
+          REPOSITORY: ${{ github.repository }}
+          TARGET_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
 
-          gh release create "${{ github.ref_name }}"             --repo "${{ github.repository }}"             --title "Release ${{ github.ref_name }}"             --generate-notes             --verify-tag
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            gh release create "$TAG_NAME"               --repo "$REPOSITORY"               --target "$TARGET_SHA"               --title "Release $TAG_NAME"               --generate-notes
+          else
+            gh release create "$TAG_NAME"               --repo "$REPOSITORY"               --title "Release $TAG_NAME"               --generate-notes               --verify-tag
+          fi
