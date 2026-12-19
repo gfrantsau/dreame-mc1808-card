@@ -21,9 +21,11 @@ v3.0.3
 v3.0.7
 • Clean, Care, Settings and Manual tabs now use explicit equal-width layout cells.
 • Tab labels and icons remain centered within the same-width cells on all card widths.
+v3.0.8
+• Care consumables now use distinct fixed colors for main brush, side brush and filter.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.0.7';
+const CARD_VERSION = '3.0.8';
 
 const HDR_H = 166;
 const TABS_H = 42;
@@ -264,7 +266,8 @@ const STYLES = `
   --line:var(--divider-color,rgba(255,255,255,.10));
   --hdr-h:${HDR_H}px; --tabs-h:${TABS_H}px; --map-h:${DEFAULT_MAP_H}px;
   --body-h:calc(var(--map-h) + ${CLEAN_FIXED}px);
-  --r-foot:14px; --r-seg:40px; --r-ctx:50px; --r-opt:36px; --r-act:48px; --r-sub:40px;
+  --r-foot:14px; --r-seg:40px;
+  --cons-main:#4c8dff; --cons-side:#22c58b; --cons-filter:#b56cff; --r-ctx:50px; --r-opt:36px; --r-act:48px; --r-sub:40px;
   --gap:8px; --pad:10px;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -895,7 +898,7 @@ class DreameMc1808Card extends HTMLElement {
     const vals = items.map(([, lk]) => this._n(lk));
     const gauges = items.map(([label, lk, hk, bk], i) => {
       const pct = vals[i], left = this._n(hk);
-      const col = pct === null ? 'var(--ink2)' : pct > 50 ? 'var(--ok)' : pct > 20 ? 'var(--warn)' : 'var(--bad)';
+      const col = pct === null ? 'var(--ink2)' : ['var(--cons-main)', 'var(--cons-side)', 'var(--cons-filter)'][i];
       const off = pct === null ? C : C * (1 - clamp(pct, 0, 100) / 100);
       const armed = this._ui.armed === bk;
       return `<div class="card gauge">
