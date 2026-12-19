@@ -54,8 +54,8 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.3', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3\.1\.3';/);
+test('version is patch release 3.1.4', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3\.1\.4';/);
 });
 
 test('Zone context shows selected state and Clear instead of coordinates', () => {
@@ -160,7 +160,7 @@ test('room entity data supports both array and object forms', () => {
   const card = new Card();
   const state = { attributes: { rooms: { '1': { name: 'Kitchen' }, '2': { id: 9, name: 'Hall' } } } };
   card._s = (key) => key === 'image' ? state : null;
-  const normalize = (rooms) => rooms.map(({ id, name }) => ({ id, name }));
+  const normalize = (rooms) => Array.from(rooms, ({ id, name }) => ({ id, name }));
 
   assert.deepEqual(normalize(card._rooms()), [
     { id: 1, name: 'Kitchen' },
