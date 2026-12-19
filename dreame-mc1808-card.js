@@ -1,5 +1,5 @@
 /*!
-Dreame MC1808 Card v3.1.46 — Lovelace card for "Dreame MC1808 Card"
+Dreame MC1808 Card v3.1.52 — Lovelace card for "Dreame MC1808 Card"
 https://github.com/gfrantsau/dreame-mc1808-card
 
 v3.1.52
