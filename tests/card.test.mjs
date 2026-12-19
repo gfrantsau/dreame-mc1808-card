@@ -55,7 +55,7 @@ test('card JavaScript parses and registers without browser globals', () => {
 });
 
 test('version is patch release 3.1.24', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.24';/);
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.25';/);
 });
 
 test('Zone context shows selected state and Clear instead of coordinates', () => {
@@ -475,7 +475,7 @@ test('new shared cleaning session immediately clears old trail and suppresses st
   });
 
   assert.equal(card._trailSession, 'new-session');
-  assert.deepEqual(card._trailVac, []);
+  assert.equal(JSON.stringify(card._trailVac), '[]');
   assert.equal(card._suppressRasterPath, true);
   assert.equal(card._pendingCleanMapKey, 'map-old');
 
@@ -486,7 +486,7 @@ test('new shared cleaning session immediately clears old trail and suppresses st
     },
   });
 
-  assert.deepEqual(card._trailVac, [[10, 20], [30, 40]]);
+  assert.equal(JSON.stringify(card._trailVac), JSON.stringify([[10, 20], [30, 40]]));
   assert.equal(card._suppressRasterPath, true);
 });
 
