@@ -54,8 +54,8 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.38', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.38';/);
+test('version is patch release 3.1.39', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.39';/);
 });
 
 
@@ -190,6 +190,67 @@ test('zoomed map uses a larger scroll stage and keeps the map centered initially
   card._centerMapViewport();
   assert.equal(viewport.scrollLeft, 190);
   assert.equal(viewport.scrollTop, 50);
+});
+
+
+test('completed shared session reveals the full persisted trail', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._trailSession = 'session-1';
+  card._trailVac = [[10, 10], [20, 20]];
+  card._trailVisibleCount = 0;
+  card._vid = 'vacuum.test';
+  card._hass = { states: { 'vacuum.test': { state: 'docked', attributes: {} } } };
+
+  card._syncSharedTrail({
+    attributes: {
+      movement_trail_session: 'session-1',
+      movement_trail: [[10, 10], [20, 20], [30, 30]],
+    },
+  });
+
+  assert.equal(card._trailVisibleCount, 3);
+});
+
+test('completed session trail does not append a dock-return segment', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  const trailg = { innerHTML: '' };
+  card.shadowRoot = { getElementById: (id) => id === 'trailg' ? trailg : null };
+  card._map = {
+    tf: { fwd: (x, y) => [x, y] },
+    floorBox: [0, 0, 100, 100],
+    crop: { x: 0, y: 0, w: 100, h: 100 },
+  };
+  card._trailVac = [[10, 10], [30, 10]];
+  card._trailVisibleCount = 2;
+  card._chargerVac = () => [70, 70];
+  card._updateTrailOverlay();
+
+  assert.match(trailg.innerHTML, /M 70\.00 70\.00 L 10\.00 10\.00 L 30\.00 10\.00/);
+  assert.doesNotMatch(trailg.innerHTML, /30\.00 10\.00 L 70\.00 70\.00/);
+});
+
+test('map zoom reset returns to standard 100 percent', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._ui = { mapToolsOpen: true, mapZoom: 1.8 };
+  let fits = 0, centers = 0, paints = 0;
+  card._fitMapWrap = () => { fits += 1; };
+  card._centerMapViewport = () => { centers += 1; };
+  card._paintOverlay = () => { paints += 1; };
+
+  card._onClick({ target: { closest: () => ({ tagName: 'BUTTON', dataset: { a: 'map_zoom_reset' } }) } });
+
+  assert.equal(card._ui.mapZoom, 1);
+  assert.equal(fits, 1);
+  assert.equal(centers, 1);
+  assert.equal(paints, 1);
+});
+
+test('touch zoom controls use large hit targets', () => {
+  assert.match(SOURCE, /\.mapzoomtools \.iconbtn\{flex:none;width:44px;height:44px/);
+  assert.match(SOURCE, /data-a="map_zoom_reset"/);
 });
 
 test('Zone context shows selected state and Clear instead of coordinates', () => {
