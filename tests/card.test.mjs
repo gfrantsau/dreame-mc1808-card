@@ -514,7 +514,6 @@ test('robot marker survives when calibration briefly places the saved position o
     crop: { x: 0, y: 0, w: 100, h: 100 },
     sprites: [],
   };
-  card._docked = false;
   card._posVac = () => null;
   card._lastRobotVac = [10, 10];
   const fix = card._resolveRobot();
@@ -537,7 +536,6 @@ test('charger marker survives when its coordinate is outside the detected floor 
     },
   };
   card._ents = { image: 'image.test' };
-  card._docked = true;
   const svg = {
     innerHTML: '',
   };
