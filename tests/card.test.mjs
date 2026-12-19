@@ -70,7 +70,11 @@ test('map controls use a lock and reveal plus/minus only when unlocked', () => {
   card.shadowRoot = {
     getElementById: (id) => {
       if (id === 'maparea') return { innerHTML: '' };
-      if (id === 'mapwrap') return { style: {}, getBoundingClientRect: () => ({ width: 100, height: 100 }) };
+      if (id === 'mapwrap') return {
+        style: {},
+        getBoundingClientRect: () => ({ width: 100, height: 100 }),
+        addEventListener() {},
+      };
       return null;
     },
   };
@@ -123,17 +127,17 @@ test('map zoom keeps the map centered while changing its rendered size', () => {
   card._scheduleCompose = () => {};
 
   card._fitMapWrap();
-  assert.equal(wrap.style.width, '280px');
-  assert.equal(wrap.style.height, '140px');
-  assert.equal(wrap.style.left, '60px');
-  assert.equal(wrap.style.top, '80px');
+  assert.equal(wrap.style.width, '380px');
+  assert.equal(wrap.style.height, '190px');
+  assert.equal(wrap.style.left, '10px');
+  assert.equal(wrap.style.top, '55px');
 
   card._ui.mapZoom = 2;
   card._fitMapWrap();
-  assert.equal(wrap.style.width, '560px');
-  assert.equal(wrap.style.height, '280px');
-  assert.equal(wrap.style.left, '-80px');
-  assert.equal(wrap.style.top, '10px');
+  assert.equal(wrap.style.width, '760px');
+  assert.equal(wrap.style.height, '380px');
+  assert.equal(wrap.style.left, '-180px');
+  assert.equal(wrap.style.top, '-40px');
 });
 
 test('Zone context shows selected state and Clear instead of coordinates', () => {
