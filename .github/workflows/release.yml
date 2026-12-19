@@ -1,0 +1,50 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Create GitHub Release
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Verify tag matches card version
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+
+          expected_version="${TAG_NAME#v}"
+          actual_version="$(sed -n "s/^const CARD_VERSION = '\([^']*\)';$/\1/p" dreame-mc1808-card.js | head -n 1)"
+
+          if [ -z "$actual_version" ]; then
+            echo "Could not read CARD_VERSION from dreame-mc1808-card.js"
+            exit 1
+          fi
+
+          echo "Tag version:    $expected_version"
+          echo "Card version:   $actual_version"
+
+          if [ "$expected_version" != "$actual_version" ]; then
+            echo "Tag and CARD_VERSION do not match."
+            exit 1
+          fi
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          gh release create "${{ github.ref_name }}"             --repo "${{ github.repository }}"             --title "Release ${{ github.ref_name }}"             --generate-notes             --verify-tag
