@@ -29,9 +29,13 @@ v3.0.9
 v3.1.0
 • Clean, Care, Settings and Manual tab underlines now use the same width, with each label centered over its underline.
 • Overall wear now uses the same fixed consumable colors as the Main brush, Side brush and Filter gauges.
+v3.1.1
+• Removed the Overall wear block from Care and moved the consumable reset note directly below Consumables.
+• Map diagnostics now shows only Last updated; Rooms and Map error rows were removed.
+• Exit manual mode is only available while manual control is active.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.0';
+const CARD_VERSION = '3.1.1';
 
 const HDR_H = 166;
 const TABS_H = 42;
@@ -143,12 +147,11 @@ const I18N = {
     consumables: 'Расходники', main_brush: 'Основная щётка', side_brush: 'Боковая щётка', filter: 'Фильтр',
     left: 'осталось', reset: 'Сбросить', reset_confirm: 'Точно?',
     totals: 'За всё время', total_area: 'Площадь', total_time: 'Время', total_count: 'Уборок',
-    wear: 'Общий износ', wear_hint: 'Средний остаток ресурса расходников',
     care_note: 'Сбрасывайте ресурс только после реальной замены или очистки — иначе счётчик соврёт.',
     dnd: 'Не беспокоить', dnd_hint: 'Робот не начнёт уборку по расписанию', dnd_from: 'С', dnd_to: 'До',
     volume: 'Громкость', volume_hint: 'Голосовые оповещения робота', test_sound: 'Проверить звук',
     save_map: 'Сохранение карты', save_map_hint: 'Карта сохраняется после уборки',
-    map: 'Карта', rooms_found: 'комнат', map_error: 'Ошибка карты', map_diag: 'Диагностика карты',
+    last_updated: 'Последнее обновление', map: 'Карта', rooms_found: 'комнат', map_error: 'Ошибка карты', map_diag: 'Диагностика карты',
     manual_hint: 'Робот движется, пока вы удерживаете кнопку',
     manual_active: 'Ручной режим активен', manual_exit: 'Выйти из ручного режима',
     speed: 'Скорость', spd_slow: 'Медленно', spd_normal: 'Обычно', spd_fast: 'Быстро',
@@ -204,12 +207,11 @@ const I18N = {
     consumables: 'Consumables', main_brush: 'Main brush', side_brush: 'Side brush', filter: 'Filter',
     left: 'left', reset: 'Reset', reset_confirm: 'Sure?',
     totals: 'All time', total_area: 'Area', total_time: 'Time', total_count: 'Cleanings',
-    wear: 'Overall wear', wear_hint: 'Average remaining consumable life',
     care_note: 'Reset a counter only after a real replacement or cleaning, otherwise the estimate drifts.',
     dnd: 'Do not disturb', dnd_hint: 'Scheduled runs are suppressed', dnd_from: 'From', dnd_to: 'To',
     volume: 'Volume', volume_hint: 'Robot voice announcements', test_sound: 'Test sound',
     save_map: 'Save map mode', save_map_hint: 'Keep the map after a run',
-    map: 'Map', rooms_found: 'rooms', map_error: 'Map error', map_diag: 'Map diagnostics',
+    last_updated: 'Last updated', map: 'Map', rooms_found: 'rooms', map_error: 'Map error', map_diag: 'Map diagnostics',
     manual_hint: 'The robot moves while you hold a button',
     manual_active: 'Manual mode active', manual_exit: 'Exit manual mode',
     speed: 'Speed', spd_slow: 'Slow', spd_normal: 'Normal', spd_fast: 'Fast',
@@ -913,35 +915,16 @@ class DreameMc1808Card extends HTMLElement {
         ${this._ents[bk] ? `<button class="rbtn ${armed ? 'arm' : ''}" data-a="reset" data-v="${bk}">${armed ? this.t('reset_confirm') : this.t('reset')}</button>` : ''}
       </div>`;
     }).join('');
-    const known = vals.filter((v) => v !== null);
-    const avg = known.length ? known.reduce((a, b) => a + b, 0) / known.length : null;
-    const consColors = ['var(--cons-main)', 'var(--cons-side)', 'var(--cons-filter)'];
-    const segs = vals.map((v, i) => {
-      const c = v === null ? 'var(--ink2)' : consColors[i];
-      const p = v === null ? 0 : Math.round(v);
-      return `<i style="width:33.33%;background:linear-gradient(90deg,${c} ${p}%, color-mix(in srgb,var(--ink) 12%,transparent) ${p}%)"></i>`;
-    }).join('');
-    const legend = items.map(([label], i) => {
-      const v = vals[i];
-      const c = v === null ? 'var(--ink2)' : consColors[i];
-      return `<span><i style="background:${c}"></i>${esc(this.t(label))}</span>`;
-    }).join('');
+
     const ta = this._n('total_area'), tt = this._n('total_time'), tc = this._n('total_count');
     return `<div class="block"><div class="sect">${this.t('consumables')}</div><div class="grid g3">${gauges}</div></div>
-      <div class="block"><div class="sect">${this.t('wear')}</div>
-        <div class="card">
-          <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px">
-            <b style="font-size:22px;font-weight:700">${avg === null ? '—' : Math.round(avg) + '%'}</b>
-            <span style="font-size:11.5px;color:var(--ink2)">${esc(this.t('wear_hint'))}</span></div>
-          <div class="wearbar">${segs}</div><div class="legend">${legend}</div>
-        </div></div>
+      <div class="block"><div class="card note">${esc(this.t('care_note'))}</div></div>
       <div class="block"><div class="sect">${this.t('totals')}</div>
         <div class="grid g3">
           <div class="tile"><b>${ta === null ? '—' : Math.round(ta)}</b><span>${this.t('total_area')}, ${this.t('m2')}</span></div>
           <div class="tile"><b>${esc(this._fmtMin(tt))}</b><span>${this.t('total_time')}</span></div>
           <div class="tile"><b>${tc === null ? '—' : Math.round(tc)}</b><span>${this.t('total_count')}</span></div>
-        </div></div>
-      <div class="block"><div class="card note">${esc(this.t('care_note'))}</div></div>`;
+        </div></div>`;
   }
 
   _htmlSettings() {
@@ -950,8 +933,6 @@ class DreameMc1808Card extends HTMLElement {
     const vol = this._n('volume');
     const sm = this._s('save_map');
     const upd = this._v('map_updated');
-    const err = this._v('map_error');
-    const rc = this._rooms().length;
     const canRefresh = !!this._ents.b_refresh_map && this._s('b_refresh_map')?.state !== 'unavailable' && !this._ui.mapBusy;
     const card = (icon, title, hint, right, extra = '') => `<div class="card">
       <div class="li"><div class="ico"><ha-icon icon="${icon}"></ha-icon></div>
@@ -981,9 +962,7 @@ class DreameMc1808Card extends HTMLElement {
         <div class="txt"><b>${esc(this.t('map_diag'))}</b><small>${esc(this.t('refresh_map'))}</small></div>
         <button class="iconbtn ${this._ui.mapBusy ? 'spin' : ''}" style="color:var(--acc);background:color-mix(in srgb,var(--acc) 14%,transparent)" data-a="refresh_map" ${canRefresh ? '' : 'disabled'}><ha-icon icon="mdi:refresh"></ha-icon></button></div>
       <div style="margin-top:10px">
-        <div class="kv"><span>${this.t('map_updated')}</span><b>${upd ? esc(this._ago(upd)) : '—'}</b></div>
-        <div class="kv"><span>${this.t('rooms_found')}</span><b>${rc || '—'}</b></div>
-        <div class="kv"><span>${this.t('map_error')}</span><b style="${err && err !== 'OK' ? 'color:var(--bad)' : ''}">${err ? esc(err) : 'OK'}</b></div>
+        <div class="kv"><span>${this.t('last_updated')}</span><b>${upd ? esc(this._ago(upd)) : '—'}</b></div>
       </div></div>`;
     return `<div class="grid g2">${quiet}${sound}${mapCard}${diag}</div>`;
   }
@@ -1007,7 +986,7 @@ class DreameMc1808Card extends HTMLElement {
           <button class="btn" data-hold="spin_r"><ha-icon icon="mdi:rotate-right"></ha-icon>${esc(this.t('spin_r'))}</button>
         </div>
       </div>
-      <div class="block"><div style="height:46px"><button class="btn" data-a="manual_exit"><ha-icon icon="mdi:exit-to-app"></ha-icon>${this.t('manual_exit')}</button></div></div>`;
+      ${this._remoteActive ? `<div class="block"><div style="height:46px"><button class="btn" data-a="manual_exit"><ha-icon icon="mdi:exit-to-app"></ha-icon>${this.t('manual_exit')}</button></div></div>` : ''}`;
   }
 
   _ago(iso) {
