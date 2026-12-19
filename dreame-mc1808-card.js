@@ -1,7 +1,9 @@
 /*!
-Dreame MC1808 Card v3.1.34 — Lovelace card for "Dreame MC1808 Card"
+Dreame MC1808 Card v3.1.35 — Lovelace card for "Dreame MC1808 Card"
 https://github.com/gfrantsau/dreame-mc1808-card
 
+v3.1.35
+• Movement trail points are revealed only after the robot reaches the corresponding received coordinate. Previously confirmed history remains fixed, including during turns and backtracking.
 v3.1.34
 • Movement trail is now an immutable chronological history from the integration's canonical movement points. It is never clipped against the current robot position and no longer uses curve smoothing that can cut corners at turns.
 v3.0.1
@@ -564,7 +566,7 @@ class DreameMc1808Card extends HTMLElement {
     this._toastTimer = null; this._tick = null; this._hold = null; this._remoteActive = false;
     this._lastRefs = null;
     this._dispPos = null; this._posTarget = null; this._posAnim = null; this._posKind = 'none';
-    this._trailVac = []; this._trailSession = null; this._suppressRasterPath = false;
+    this._trailVac = []; this._trailSession = null; this._trailVisibleCount = 0; this._trailPendingTargetIndex = -1; this._suppressRasterPath = false;
     this._lastRobotVac = null;
     this._lastChargerVac = null;
     this._ro = null; this._composeRaf = null; this._posTick = null;
@@ -583,7 +585,7 @@ class DreameMc1808Card extends HTMLElement {
     this._ui.tab = ['clean', 'care', 'settings', 'manual'].includes(this._cfg.default_tab) ? this._cfg.default_tab : 'clean';
     this._vid = config.entity || null;
     this._resolvedAt = 0; this._cache = {}; this._lastRefs = null; this._built = false;
-    this._trailVac = []; this._trailSession = null; this._suppressRasterPath = false; this._lastRobotVac = null; this._lastChargerVac = null; this._dispPos = null; this._posTarget = null;
+    this._trailVac = []; this._trailSession = null; this._trailVisibleCount = 0; this._trailPendingTargetIndex = -1; this._suppressRasterPath = false; this._lastRobotVac = null; this._lastChargerVac = null; this._dispPos = null; this._posTarget = null;
     this.style.setProperty('--map-h', `${clamp(Number(this._cfg.map_height) || DEFAULT_MAP_H, 160, 520)}px`);
     if (this._hass) this._render();
   }
@@ -1100,11 +1102,62 @@ class DreameMc1808Card extends HTMLElement {
     if (session !== this._trailSession) {
       this._trailSession = session;
       this._trailVac = normalized;
+      // The newest received point may still be the robot's current target.
+      // Keep the already-known prefix visible and reveal the newest point
+      // only when the live marker actually reaches it.
+      this._trailVisibleCount = Math.max(0, normalized.length - 1);
+      this._trailPendingTargetIndex = -1;
     } else if (normalized.length > 0 || this._trailVac.length === 0) {
       this._trailVac = normalized;
+      this._trailVisibleCount = Math.min(this._trailVisibleCount, normalized.length);
+      if (this._trailPendingTargetIndex >= normalized.length) {
+        this._trailPendingTargetIndex = -1;
+      }
     }
 
     this._suppressRasterPath = true;
+  }
+
+  _trailIndexForFix(fix) {
+    if (!fix || fix.kind !== 'live' || !this._trailVac.length) return -1;
+
+    if (Array.isArray(fix.vac) && fix.vac.length >= 2) {
+      let best = -1;
+      let bestDistance = Infinity;
+      for (let i = this._trailVisibleCount; i < this._trailVac.length; i++) {
+        const point = this._trailVac[i];
+        const distance = Math.hypot(
+          point[0] - fix.vac[0],
+          point[1] - fix.vac[1],
+        );
+        if (distance < bestDistance) {
+          bestDistance = distance;
+          best = i;
+        }
+      }
+      if (best >= 0 && bestDistance <= 3) return best;
+    }
+
+    if (!this._map?.tf) return -1;
+    let best = -1;
+    let bestDistance = Infinity;
+    for (let i = this._trailVisibleCount; i < this._trailVac.length; i++) {
+      const p = this._map.tf.fwd(this._trailVac[i][0], this._trailVac[i][1]);
+      const distance = Math.hypot(p[0] - fix.p[0], p[1] - fix.p[1]);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        best = i;
+      }
+    }
+    return best >= 0 && bestDistance <= 8 ? best : -1;
+  }
+
+  _commitReachedTrailPoint(index) {
+    if (!Number.isInteger(index) || index < 0) return;
+    if (index + 1 <= this._trailVisibleCount) return;
+    this._trailVisibleCount = Math.min(index + 1, this._trailVac.length);
+    this._trailPendingTargetIndex = -1;
+    this._updateTrailOverlay();
   }
 
   /* ================= MAP ================= */
@@ -1386,7 +1439,7 @@ class DreameMc1808Card extends HTMLElement {
         const [u, v] = m.tf.fwd(ch[0], ch[1]);
         if (this._inPlan(u, v)) {
           this._lastRobotVac = [...ch];
-          return { p: [u, v], kind: 'dock' };
+          return { p: [u, v], kind: 'dock', vac: [...ch] };
         }
         if (this._inCrop(u, v)) {
           this._lastRobotVac = [...ch];
@@ -1405,7 +1458,7 @@ class DreameMc1808Card extends HTMLElement {
     if (vp) {
       this._lastRobotVac = [...vp];
       const [u, v] = m.tf.fwd(vp[0], vp[1]);
-      if (this._inPlan(u, v)) return { p: [u, v], kind: 'live' };
+      if (this._inPlan(u, v)) return { p: [u, v], kind: 'live', vac: [...vp] };
     }
     if (this._lastRobotVac) {
       const [u, v] = m.tf.fwd(this._lastRobotVac[0], this._lastRobotVac[1]);
@@ -1644,7 +1697,7 @@ class DreameMc1808Card extends HTMLElement {
       if (this._inPlan(p[0], p[1])) canonical.push(p);
     }
 
-    const points = canonical;
+    const points = canonical.slice(0, Math.min(this._trailVisibleCount, canonical.length));
     if (points.length < 2) {
       g.innerHTML = '';
       return;
@@ -1666,30 +1719,55 @@ class DreameMc1808Card extends HTMLElement {
       return;
     }
     const next = fix.p;
+    const trailTargetIndex = this._trailIndexForFix(fix);
     this._posKind = fix.kind;
     const moved = !this._posTarget || Math.hypot(next[0] - this._posTarget[0], next[1] - this._posTarget[1]) > 0.25;
     if (!this._posTarget) {
       this._posTarget = [...next];
       this._dispPos = [...next];
+      if (!moved && trailTargetIndex >= 0) this._commitReachedTrailPoint(trailTargetIndex);
       this._updateMarker();
       return;
     }
     this._posTarget = [...next];
-    if (moved) this._startPosAnim();
-    else if (!this._posAnim) { this._dispPos = [...next]; this._updateMarker(); }
+    if (moved) {
+      this._trailPendingTargetIndex = trailTargetIndex;
+      this._startPosAnim();
+    } else if (!this._posAnim) {
+      this._dispPos = [...next];
+      if (trailTargetIndex >= 0) this._commitReachedTrailPoint(trailTargetIndex);
+      this._updateMarker();
+    }
   }
 
-  _stopPosAnim() { if (this._posAnim) { cancelAnimationFrame(this._posAnim); this._posAnim = null; } }
+  _stopPosAnim() {
+    if (this._posAnim) {
+      cancelAnimationFrame(this._posAnim);
+      this._posAnim = null;
+    }
+    this._trailPendingTargetIndex = -1;
+  }
+
   _startPosAnim() {
     this._stopPosAnim();
     const from = this._dispPos ? [...this._dispPos] : [...this._posTarget];
     const to = this._posTarget, t0 = performance.now(), dur = 2400;
+    const targetTrailIndex = this._trailPendingTargetIndex;
     const step = (now) => {
       const k = clamp((now - t0) / dur, 0, 1), e = 1 - Math.pow(1 - k, 3);
       this._dispPos = [from[0] + (to[0] - from[0]) * e, from[1] + (to[1] - from[1]) * e];
       this._updateMarker();
       if (k < 1) this._posAnim = requestAnimationFrame(step);
-      else { this._posAnim = null; this._dispPos = [...to]; this._updateMarker(); }
+      else {
+        this._posAnim = null;
+        this._dispPos = [...to];
+        if (this._state === 'cleaning' && targetTrailIndex >= 0) {
+          this._commitReachedTrailPoint(targetTrailIndex);
+        } else {
+          this._trailPendingTargetIndex = -1;
+        }
+        this._updateMarker();
+      }
     };
     this._posAnim = requestAnimationFrame(step);
   }
