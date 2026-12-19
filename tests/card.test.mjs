@@ -55,7 +55,7 @@ test('card JavaScript parses and registers without browser globals', () => {
 });
 
 test('version is patch release 3.1.31', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.31';/);
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.32';/);
 });
 
 test('Zone context shows selected state and Clear instead of coordinates', () => {
