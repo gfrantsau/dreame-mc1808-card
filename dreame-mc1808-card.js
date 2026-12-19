@@ -44,9 +44,13 @@ v3.1.4
 • Fixed release automation so release branches create and publish their tag correctly.
 v3.1.5
 • Finalized the green automated test suite and patch-release metadata after CI verification.
+v3.1.6
+• Fixed release automation so tag creation cannot trigger a duplicate second Release workflow run.
+v3.1.7
+• Restored the release-branch creation flow as the single automatic release trigger so main and published releases use the same release path.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.6';
+const CARD_VERSION = '3.1.7';
 
 const HDR_H = 166;
 const TABS_H = 42;
