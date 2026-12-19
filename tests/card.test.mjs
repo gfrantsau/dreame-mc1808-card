@@ -254,15 +254,15 @@ test('release workflow normalizes an optional v prefix for manual dispatch', () 
   assert.doesNotMatch(workflow, /version="\$INPUT_VERSION"\n\s*tag="v\$version"/);
 });
 
-test('release workflow uses release-branch creation and does not re-trigger on tags', () => {
+test('release workflow publishes only release branches or manual dispatch', () => {
   const workflow = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'release.yml'), 'utf8');
 
   assert.ok(workflow.includes('create:'));
-  assert.ok(workflow.includes("github.event_name == 'create' &&"));
-  assert.ok(workflow.includes("github.event.ref_type == 'branch'"));
-  assert.ok(workflow.includes("startsWith(github.event.ref, 'release/v')"));
+  assert.ok(workflow.includes("push:\n    branches:\n      - 'release/v*'"));
+  assert.ok(workflow.includes("startsWith(github.ref_name, 'release/v')"));
   assert.ok(workflow.includes('gh release create "$TAG_NAME"'));
   assert.ok(workflow.includes('--target "$TARGET_SHA"'));
+  assert.ok(workflow.includes('TARGET_SHA="$(git rev-parse HEAD)"'));
   assert.doesNotMatch(workflow, /tags:\s*\n\s*- 'v\*'/);
 });;;;
 
