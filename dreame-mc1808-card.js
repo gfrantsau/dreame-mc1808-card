@@ -441,6 +441,8 @@ ha-icon{--mdc-icon-size:20px;display:inline-flex}
   box-shadow:0 0 0 1px color-mix(in srgb,var(--acc) 16%,transparent) inset, 0 10px 30px -18px #000}
 .maparea::before{content:'';position:absolute;inset:0;pointer-events:none;
   background:radial-gradient(circle at 1px 1px, rgba(255,255,255,.05) 1px, transparent 1.4px) 0 0/18px 18px}
+.mapviewport{position:absolute;inset:0;overflow:auto;overscroll-behavior:contain}
+.mapstage{position:relative;min-width:100%;min-height:100%}
 .mapwrap{position:absolute}
 .mapwrap canvas,.mapwrap svg{position:absolute;inset:0;width:100%;height:100%;display:block}
 .mapwrap canvas{filter:drop-shadow(0 0 16px color-mix(in srgb,var(--acc) 24%,transparent))}
@@ -1599,6 +1601,7 @@ class DreameMc1808Card extends HTMLElement {
        <div class="maphint" id="maphint"></div>`;
     const wrap = this.shadowRoot.getElementById('mapwrap');
     this._fitMapWrap();
+    this._centerMapViewport();
     if (typeof ResizeObserver !== 'undefined') {
       this._ro = new ResizeObserver(() => { this._fitMapWrap(); this._paintOverlay(); });
       this._ro.observe(this.shadowRoot.getElementById('maparea'));
