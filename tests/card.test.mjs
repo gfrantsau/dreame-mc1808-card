@@ -254,19 +254,21 @@ test('release workflow normalizes an optional v prefix for manual dispatch', () 
   assert.doesNotMatch(workflow, /version="\$INPUT_VERSION"\n\s*tag="v\$version"/);
 });
 
-test('release workflow publishes only release-branch creation or manual dispatch', () => {
+test('release workflow uses guarded release-branch pushes or manual dispatch', () => {
   const workflow = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'release.yml'), 'utf8');
 
   assert.ok(workflow.includes('create:'));
-  assert.doesNotMatch(workflow, /\n\s*push:\n/);
+  assert.match(workflow, /\n\s*push:\n/);
   assert.ok(workflow.includes("github.event_name == 'create'"));
+  assert.ok(workflow.includes("github.event_name == 'push'"));
   assert.ok(workflow.includes("startsWith(github.ref_name, 'release/v')"));
+  assert.ok(workflow.includes("contains(github.event.head_commit.message, '[release]')"));
   assert.ok(workflow.includes('gh release create "$TAG_NAME"'));
   assert.ok(workflow.includes('--target "$TARGET_SHA"'));
   assert.ok(workflow.includes('TARGET_SHA="$(git rev-parse HEAD)"'));
   assert.doesNotMatch(workflow, /tags:\s*\n\s*- 'v\*'/);
-  assert.match(workflow, /github\.event_name == 'create'[\s\S]*Delete temporary release branch/);
-});;;;
+  assert.match(workflow, /Delete temporary release branch[\s\S]*contains\(github\.event\.head_commit\.message, '\[release\]'\)/);
+});
 
 test('configuration clamps map height and accepts the current visual-editor keys', () => {
   const { Card } = loadCardClass();
@@ -330,7 +332,7 @@ test('charger coordinate remains stable when later map frames jitter', () => {
   assert.deepEqual(Array.from(card._chargerVac()), [12, 34]);
 });
 
-test('trail stays behind the moving robot until the latest fix is reached', () => {
+test('movement trail remains immutable when the robot moves or turns back', () => {
   const { Card } = loadCardClass();
   const card = new Card();
   const trailg = { innerHTML: '' };
@@ -341,23 +343,21 @@ test('trail stays behind the moving robot until the latest fix is reached', () =
     tf: { fwd: (x, y) => [x, y] },
     floorBox: [-100, -100, 300, 300],
   };
-  card._trailVac = [[0, 0], [100, 0]];
-  card._dispPos = [50, 0];
+  card._trailVac = [[0, 0], [100, 0], [100, 50], [50, 50]];
+  card._dispPos = [50, 50];
   card._posKind = 'live';
   card._cssScale = () => 1;
-  card._smoothSvgPath = (points) => points.map((point) => point.join(',')).join('|');
 
   card._hass = { states: { 'vacuum.test': { state: 'cleaning', attributes: {} } } };
   card._vid = 'vacuum.test';
   card._updateTrailOverlay();
 
-  assert.match(trailg.innerHTML, /0,0\|42,0/);
-  assert.doesNotMatch(trailg.innerHTML, /100,0/);
+  assert.match(trailg.innerHTML, /M 0\.00 0\.00 L 100\.00 0\.00 L 100\.00 50\.00 L 50\.00 50\.00/);
 
   card._dispPos = [100, 0];
   card._updateTrailOverlay();
 
-  assert.match(trailg.innerHTML, /0,0\|100,0/);
+  assert.match(trailg.innerHTML, /M 0\.00 0\.00 L 100\.00 0\.00 L 100\.00 50\.00 L 50\.00 50\.00/);
 });
 
 test('returning to the dock never extends the movement trail', () => {
