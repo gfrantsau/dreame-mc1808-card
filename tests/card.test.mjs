@@ -54,8 +54,8 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.44', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.44';/);
+test('version is patch release 3.1.45', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.45';/);
 });
 
 
