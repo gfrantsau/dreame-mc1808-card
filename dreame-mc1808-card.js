@@ -1,7 +1,9 @@
 /*!
-Dreame MC1808 Card v3.1.43 — Lovelace card for "Dreame MC1808 Card"
+Dreame MC1808 Card v3.1.44 — Lovelace card for "Dreame MC1808 Card"
 https://github.com/gfrantsau/dreame-mc1808-card
 
+v3.1.44
+• Added a dedicated map regeneration action that starts the MC1808 Fast Mapping mode when a map was deleted from Xiaomi Home.
 v3.1.43
 • Hardened release automation against duplicate release triggers and already-deleted temporary branches.
 v3.1.42
@@ -139,7 +141,7 @@ v3.1.27
 • Keeps stale raster PATH hidden once shared trail mode has started.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.43';
+const CARD_VERSION = '3.1.44';
 
 const HDR_H = 166;
 const TABS_H = 42;
@@ -204,6 +206,7 @@ const ENT = {
   dnd_start: ['time', 'DND start time'],
   dnd_stop: ['time', 'DND stop time'],
   b_refresh_map: ['button', 'Refresh map'],
+  b_regenerate_map: ['button', 'Regenerate map'],
   b_sound: ['button', 'Play test sound'],
   b_reset_main: ['button', 'Reset main brush'],
   b_reset_side: ['button', 'Reset side brush'],
@@ -247,7 +250,7 @@ const I18N = {
     all: 'Все', clear: 'Сбросить', room: 'Комната',
     no_map: 'Карта ещё не получена', no_map_sub: 'Обычно около минуты после запуска',
     map_updated: 'Карта', map_updated_line: 'Карта обновлена', refresh_map: 'Обновить карту', ago: 'назад', just_now: 'только что',
-    mapping: 'Картирование', min: 'мин', hr: 'ч', m2: 'м²',
+    mapping: 'Картирование', regenerate_map: 'Регенерировать карту', min: 'мин', hr: 'ч', m2: 'м²',
     time: 'Время', area: 'Площадь', progress: 'Прогресс',
     now_run: 'Текущая уборка', last_run: 'Последняя уборка', on_dock: 'На базе',
     pos_live: 'позиция по карте', pos_dock: 'на базе', pos_stale: 'позиция уточняется',
@@ -307,7 +310,7 @@ const I18N = {
     all: 'All', clear: 'Clear', room: 'Room',
     no_map: 'Map not received yet', no_map_sub: 'Usually about a minute after startup',
     map_updated: 'Map', map_updated_line: 'Map updated', refresh_map: 'Refresh map', ago: 'ago', just_now: 'just now',
-    mapping: 'Mapping', min: 'min', hr: 'h', m2: 'm²',
+    mapping: 'Mapping', regenerate_map: 'Regenerate map', min: 'min', hr: 'h', m2: 'm²',
     time: 'Time', area: 'Area', progress: 'Progress',
     now_run: 'Current run', last_run: 'Last run', on_dock: 'On dock',
     pos_live: 'map fix', pos_dock: 'on dock', pos_stale: 'refining position',
@@ -549,6 +552,7 @@ ha-icon{--mdc-icon-size:20px;display:inline-flex}
 .li .txt{flex:1;min-width:0}
 .li .txt b{display:block;font-weight:600;font-size:14px}
 .li .txt small{display:block;font-size:11.5px;color:var(--ink2);margin-top:2px}
+.icon-actions{flex:none;display:flex;align-items:center;gap:6px}
 .tg{position:relative;flex:none;width:46px;height:27px;border-radius:14px;background:color-mix(in srgb,var(--ink) 22%,transparent);transition:background .2s}
 .tg::after{content:'';position:absolute;top:3px;left:3px;width:21px;height:21px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35);transition:transform .2s}
 .tg.on{background:var(--acc)} .tg.on::after{transform:translateX(19px)}
@@ -1055,6 +1059,7 @@ class DreameMc1808Card extends HTMLElement {
     const sm = this._s('save_map');
     const upd = this._v('map_updated');
     const canRefresh = !!this._ents.b_refresh_map && this._s('b_refresh_map')?.state !== 'unavailable' && !this._ui.mapBusy;
+    const canRegenerate = !!this._ents.b_regenerate_map && this._s('b_regenerate_map')?.state !== 'unavailable';
     const card = (icon, title, hint, right, extra = '') => `<div class="card">
       <div class="li"><div class="ico"><ha-icon icon="${icon}"></ha-icon></div>
         <div class="txt"><b>${esc(title)}</b><small>${esc(hint)}</small></div>${right}</div>${extra}</div>`;
@@ -1081,7 +1086,10 @@ class DreameMc1808Card extends HTMLElement {
     const diag = `<div class="card">
       <div class="li"><div class="ico"><ha-icon icon="mdi:map-clock-outline"></ha-icon></div>
         <div class="txt"><b>${esc(this.t('map_diag'))}</b><small>${esc(this.t('refresh_map'))}</small></div>
-        <button class="iconbtn ${this._ui.mapBusy ? 'spin' : ''}" style="color:var(--acc);background:color-mix(in srgb,var(--acc) 14%,transparent)" data-a="refresh_map" ${canRefresh ? '' : 'disabled'}><ha-icon icon="mdi:refresh"></ha-icon></button></div>
+        <div class="icon-actions">
+          <button class="iconbtn ${this._ui.mapBusy ? 'spin' : ''}" style="color:var(--acc);background:color-mix(in srgb,var(--acc) 14%,transparent)" data-a="refresh_map" ${canRefresh ? '' : 'disabled'} title="${esc(this.t('refresh_map'))}"><ha-icon icon="mdi:refresh"></ha-icon></button>
+          <button class="iconbtn" style="color:var(--acc);background:color-mix(in srgb,var(--acc) 14%,transparent)" data-a="regenerate_map" ${canRegenerate ? '' : 'disabled'} title="${esc(this.t('regenerate_map'))}"><ha-icon icon="mdi:map-refresh"></ha-icon></button>
+        </div></div>
       <div style="margin-top:10px">
         <div class="kv"><span>${this.t('last_updated')}</span><b>${upd ? esc(this._ago(upd)) : '—'}</b></div>
       </div></div>`;
@@ -2027,6 +2035,7 @@ class DreameMc1808Card extends HTMLElement {
         this._paintOverlay();
         break;
       case 'refresh_map': this._refreshMap(); break;
+      case 'regenerate_map': this._regenerateMap(); break;
       case 'reset':
         if (ui.armed === v) { ui.armed = null; this._f(this._press(v)); this._toast(this.t('started')); }
         else { ui.armed = v; clearTimeout(this._armT); this._armT = setTimeout(() => { ui.armed = null; this._render(); }, 3500); }
@@ -2068,6 +2077,15 @@ class DreameMc1808Card extends HTMLElement {
     this._render(); this._refreshMapFoot();
     try { await this._press('b_refresh_map'); } catch (e) {}
     setTimeout(() => { this._ui.mapBusy = false; this._render(); this._refreshMapFoot(); }, 9000);
+  }
+
+  async _regenerateMap() {
+    if (!this._ents.b_regenerate_map) return;
+    try {
+      await this._press('b_regenerate_map');
+      this._toast(this.t('started'));
+      this._render();
+    } catch (e) {}
   }
   async _start() {
     const ui = this._ui, fan = this._fanIdx(), water = this._waterIdx() + 1;
