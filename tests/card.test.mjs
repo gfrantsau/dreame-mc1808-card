@@ -54,8 +54,8 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.55', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.55';/);
+test('version is patch release 3.1.56', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.56';/);
 });
 
 test('cleaning modes render Rooms, All, Zone and default to All', () => {
@@ -378,6 +378,7 @@ test('zoom controls stay enabled at both zoom limits', () => {
   assert.match(block, /data-a="map_zoom_in"/);
   assert.match(block, /data-a="map_zoom_out"/);
   assert.match(block, /data-a="map_zoom_reset"/);
+  assert.match(block, /mdi:undo-variant/);
   assert.doesNotMatch(block, /disabled/);
 });
 
