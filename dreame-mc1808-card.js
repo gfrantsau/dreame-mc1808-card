@@ -1608,11 +1608,14 @@ class DreameMc1808Card extends HTMLElement {
     const mode = this._ui.mode;
     const cls = mode === 'rooms' ? 'pick' : mode === 'zone' ? 'draw' : '';
     const st = this._state;
-    const moving = st === 'cleaning' || st === 'returning';
-    const mapping = moving && this._rooms().length === 0;
-    const badge = moving
-      ? `<span class="badge ${mapping ? 'map' : ''}"><i></i>${mapping ? this.t('mapping') : this.t('live')}</span>`
-      : '';
+    const opmode = String(this._v('opmode') || '').trim().toLowerCase();
+    const mapping = opmode === 'fast mapping';
+    const cleaning = st === 'cleaning' && !mapping;
+    const badge = mapping
+      ? `<span class="badge map"><i></i>${this.t('mapping')}</span>`
+      : cleaning
+        ? `<span class="badge"><i></i>${this.t('live')}</span>`
+        : '';
     const c = m.crop;
     this._cache.maparea = null;
     const controlsOpen = !!this._ui.mapToolsOpen;
