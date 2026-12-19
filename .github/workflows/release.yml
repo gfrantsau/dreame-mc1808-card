@@ -100,6 +100,12 @@ jobs:
 
           if gh release view "$TAG_NAME" --repo "$REPOSITORY" >/dev/null 2>&1; then
             echo "Release $TAG_NAME already exists."
+          elif [ "$EVENT_NAME" = "push" ] && [[ "$REF_NAME" == release/v* ]]; then
+            gh release create "$TAG_NAME" \
+              --repo "$REPOSITORY" \
+              --target "$TARGET_SHA" \
+              --title "Release $TAG_NAME" \
+              --generate-notes
           elif [ "$EVENT_NAME" = "push" ] && [[ "$TAG_NAME" == v* ]]; then
             gh release create "$TAG_NAME"               --repo "$REPOSITORY"               --title "Release $TAG_NAME"               --generate-notes               --verify-tag
           else
@@ -107,10 +113,13 @@ jobs:
           fi
 
       - name: Delete temporary release branch
-        if: ${{ github.event_name == 'create' }}
+        if: >-
+          ${{ github.event_name == 'create' ||
+              (github.event_name == 'push' && startsWith(github.ref_name, 'release/v')) }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          BRANCH_NAME: ${{ github.event.ref }}
+          EVENT_NAME: ${{ github.event_name }}
+          BRANCH_NAME: ${{ github.event_name == 'create' && github.event.ref || github.ref_name }}
           REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail

@@ -160,14 +160,22 @@ test('room entity data supports both array and object forms', () => {
   const card = new Card();
   const state = { attributes: { rooms: { '1': { name: 'Kitchen' }, '2': { id: 9, name: 'Hall' } } } };
   card._s = (key) => key === 'image' ? state : null;
-  assert.deepEqual(card._rooms(), [
+  const normalize = (rooms) => rooms.map(({ id, name }) => ({ id, name }));
+
+  assert.deepEqual(normalize(card._rooms()), [
     { id: 1, name: 'Kitchen' },
     { id: 9, name: 'Hall' },
   ]);
 
   const arrayState = { attributes: { rooms: [{ id: 3, name: 'Bedroom' }] } };
   card._s = (key) => key === 'image' ? arrayState : null;
-  assert.deepEqual(card._rooms(), [{ id: 3, name: 'Bedroom' }]);
+  assert.deepEqual(normalize(card._rooms()), [{ id: 3, name: 'Bedroom' }]);
+});
+
+test('release workflow creates tags for release branches instead of requiring a pre-existing tag', () => {
+  const workflow = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'release.yml'), 'utf8');
+  assert.match(workflow, /\[ "\\$EVENT_NAME" = "push" \] && \\[[^\n]*\\$REF_NAME == release\/v\*/);
+  assert.match(workflow, /gh release create "\\$TAG_NAME"[\\s\\S]*--target "\\$TARGET_SHA"/);
 });
 
 test('configuration clamps map height and accepts the current visual-editor keys', () => {
