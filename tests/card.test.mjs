@@ -554,6 +554,7 @@ test('canonical trail remains visible after cleaning finishes', () => {
   card.shadowRoot = { getElementById: (id) => id === 'trailg' ? trailg : null };
   card._map = { tf: { fwd: (x, y) => [x, y] }, floorBox: [0, 0, 200, 200], crop: { x: 0, y: 0, w: 200, h: 200 } };
   card._trailVac = [[10, 10], [30, 30]];
+  card._trailVisibleCount = 2;
   card._vid = 'vacuum.test';
   card._hass = { states: { 'vacuum.test': { state: 'docked', attributes: {} } } };
   card._cssScale = () => 1;
