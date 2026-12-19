@@ -2,6 +2,10 @@
 Dreame MC1808 Card v3.1.46 — Lovelace card for "Dreame MC1808 Card"
 https://github.com/gfrantsau/dreame-mc1808-card
 
+v3.1.50
+• Reworked map pointer handling into one gesture controller: zoomed panning, room taps and zone drawing no longer compete for the same pointer events.
+• Zone drawing works again at any zoom level and no longer loses the pointer to the map viewport.
+
 v3.1.49
 • Restored reliable map panning while zoomed by adding explicit touch/mouse drag handling to the map viewport.
 • Zoomed map panning is isolated from room selection and zone drawing.
@@ -155,7 +159,7 @@ v3.1.27
 • Keeps stale raster PATH hidden once shared trail mode has started.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.49';
+const CARD_VERSION = '3.1.50';
 
 const HDR_H = 166;
 const TABS_H = 42;
@@ -469,16 +473,16 @@ ha-icon{--mdc-icon-size:20px;display:inline-flex}
   box-shadow:0 0 0 1px color-mix(in srgb,var(--acc) 16%,transparent) inset, 0 10px 30px -18px #000}
 .maparea::before{content:'';position:absolute;inset:0;pointer-events:none;
   background:radial-gradient(circle at 1px 1px, rgba(255,255,255,.05) 1px, transparent 1.4px) 0 0/18px 18px}
-.mapviewport{position:absolute;inset:0;overflow:auto;overscroll-behavior:contain}
+.mapviewport{position:absolute;inset:0;overflow:auto;overscroll-behavior:contain;user-select:none;-webkit-user-select:none}
 .mapviewport.zoomed{touch-action:none;cursor:grab}
 .mapviewport.zoomed.dragging{cursor:grabbing}
+.mapviewport.draw{touch-action:none;cursor:crosshair}
 .mapstage{position:relative;min-width:100%;min-height:100%}
 .mapwrap{position:absolute}
 .mapwrap canvas,.mapwrap svg{position:absolute;inset:0;width:100%;height:100%;display:block}
 .mapwrap canvas{filter:drop-shadow(0 0 16px color-mix(in srgb,var(--acc) 24%,transparent))}
 .mapwrap svg{pointer-events:none;overflow:visible}
 .mapwrap.pick{cursor:pointer}
-.mapwrap.draw{cursor:crosshair;touch-action:none}
 .nomap{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;text-align:center;color:var(--ink2);padding:16px}
 .nomap ha-icon{--mdc-icon-size:42px;opacity:.5}
 .nomap b{display:block;margin-top:8px;color:var(--ink);font-weight:600}
@@ -614,7 +618,7 @@ class DreameMc1808Card extends HTMLElement {
     this._toastTimer = null; this._tick = null; this._hold = null; this._remoteActive = false;
     this._lastRefs = null;
     this._dispPos = null; this._posTarget = null; this._posAnim = null; this._posKind = 'none';
-    this._rasterPathSession = null; this._rasterPathVisible = true; this._rasterPathHideRevision = null; this._rasterPathRevision = null; this._mapPan = null;
+    this._rasterPathSession = null; this._rasterPathVisible = true; this._rasterPathHideRevision = null; this._rasterPathRevision = null; this._mapGesture = null;
     this._lastRobotVac = null;
     this._lastChargerVac = null;
     this._ro = null; this._composeRaf = null; this._posTick = null;
@@ -1630,102 +1634,146 @@ class DreameMc1808Card extends HTMLElement {
       this._ro = new ResizeObserver(() => { this._fitMapWrap(); this._paintOverlay(); });
       this._ro.observe(this.shadowRoot.getElementById('maparea'));
     }
-    wrap.addEventListener('pointerdown', (e) => this._mapDown(e));
-    wrap.addEventListener('pointermove', (e) => this._mapMove(e));
-    wrap.addEventListener('pointerup', () => this._mapUp());
-    wrap.addEventListener('pointercancel', () => this._mapUp());
-
-    viewport.addEventListener('pointerdown', (e) => this._mapPanStart(e));
-    viewport.addEventListener('pointermove', (e) => this._mapPanMove(e));
-    viewport.addEventListener('pointerup', (e) => this._mapPanEnd(e));
-    viewport.addEventListener('pointercancel', (e) => this._mapPanEnd(e));
+    viewport.addEventListener('pointerdown', (e) => this._mapGestureStart(e));
+    viewport.addEventListener('pointermove', (e) => this._mapGestureMove(e));
+    viewport.addEventListener('pointerup', (e) => this._mapGestureEnd(e));
+    viewport.addEventListener('pointercancel', (e) => this._mapGestureEnd(e, true));
   }
 
   _updateMapViewportInteraction() {
     const viewport = this.shadowRoot?.getElementById('mapviewport');
     if (!viewport) return;
     const zoomed = (Number(this._ui.mapZoom) || 1) > 1;
+    const drawing = this._ui.mode === 'zone';
     viewport.classList.toggle('zoomed', zoomed);
-    if (!zoomed) {
-      viewport.classList.remove('dragging');
-      this._mapPan = null;
+    viewport.classList.toggle('draw', drawing);
+    viewport.classList.remove('dragging');
+    this._mapGesture = null;
+  }
+
+  _mapInside(e) {
+    const wrap = this.shadowRoot?.getElementById('mapwrap');
+    if (!wrap) return false;
+    const r = wrap.getBoundingClientRect();
+    return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+  }
+
+  _mapGestureStart(e) {
+    const viewport = e.currentTarget;
+    const mode = this._ui.mode;
+    const zoomed = (Number(this._ui.mapZoom) || 1) > 1;
+    if (!this._map || !this._mapInside(e)) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+    if (mode === 'zone') {
+      if (!this._map.tf) return;
+      const [x, y] = this._mapPoint(e);
+      this._mapGesture = { kind: 'zone', pointerId: e.pointerId, startX: e.clientX, startY: e.clientY };
+      this._ui.zone = { x0: x, y0: y, x1: x, y1: y, drawing: true, vac: null };
+      viewport.setPointerCapture?.(e.pointerId);
+      e.preventDefault();
+      this._paintOverlay();
+      return;
+    }
+
+    if (mode === 'rooms' && !zoomed) {
+      this._mapGesture = { kind: 'room', pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, moved: false };
+      viewport.setPointerCapture?.(e.pointerId);
+      return;
+    }
+
+    if (zoomed) {
+      this._mapGesture = {
+        kind: mode === 'rooms' ? 'room-or-pan' : 'pan',
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        left: viewport.scrollLeft,
+        top: viewport.scrollTop,
+        moved: false,
+      };
+      viewport.setPointerCapture?.(e.pointerId);
+      e.preventDefault();
     }
   }
 
-  _mapPanStart(e) {
+  _mapGestureMove(e) {
+    const g = this._mapGesture;
     const viewport = e.currentTarget;
-    if ((Number(this._ui.mapZoom) || 1) <= 1 || this._ui.mode === 'zone') return;
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
-    this._mapPan = {
-      pointerId: e.pointerId,
-      x: e.clientX,
-      y: e.clientY,
-      left: viewport.scrollLeft,
-      top: viewport.scrollTop,
-    };
-    viewport.classList.add('dragging');
-    viewport.setPointerCapture?.(e.pointerId);
+    if (!g || g.pointerId !== e.pointerId) return;
+
+    if (g.kind === 'zone') {
+      const [x, y] = this._mapPoint(e);
+      const z = this._ui.zone;
+      if (!z?.drawing) return;
+      z.x1 = x;
+      z.y1 = y;
+      this._paintOverlay();
+      e.preventDefault();
+      return;
+    }
+
+    if (g.kind === 'room') return;
+
+    const dx = e.clientX - g.startX;
+    const dy = e.clientY - g.startY;
+    if (g.kind === 'room-or-pan' && !g.moved) {
+      if (Math.hypot(dx, dy) < 4) return;
+      g.kind = 'pan';
+      g.moved = true;
+      viewport.classList.add('dragging');
+    }
+    if (g.kind !== 'pan') return;
+
+    viewport.scrollLeft = g.left - dx;
+    viewport.scrollTop = g.top - dy;
     e.preventDefault();
   }
 
-  _mapPanMove(e) {
-    const p = this._mapPan;
+  _mapGestureEnd(e, cancelled = false) {
+    const g = this._mapGesture;
     const viewport = e.currentTarget;
-    if (!p || p.pointerId !== e.pointerId) return;
-    viewport.scrollLeft = p.left - (e.clientX - p.x);
-    viewport.scrollTop = p.top - (e.clientY - p.y);
-    e.preventDefault();
-  }
+    if (!g || g.pointerId !== e.pointerId) return;
 
-  _mapPanEnd(e) {
-    const p = this._mapPan;
-    const viewport = e.currentTarget;
-    if (!p || p.pointerId !== e.pointerId) return;
-    viewport.classList.remove('dragging');
     viewport.releasePointerCapture?.(e.pointerId);
-    this._mapPan = null;
-  }
+    viewport.classList.remove('dragging');
+    this._mapGesture = null;
 
-  _fitMapWrap() {
-    const area = this.shadowRoot.getElementById('maparea');
-    const viewport = this.shadowRoot.getElementById('mapviewport');
-    const stage = this.shadowRoot.getElementById('mapstage');
-    const wrap = this.shadowRoot.getElementById('mapwrap');
-    const mm = this._map;
-    if (!area || !viewport || !stage || !wrap || !mm?.crop) return;
-    const aw = viewport.clientWidth - 20, ah = viewport.clientHeight - 20;
-    if (aw <= 0 || ah <= 0) return;
-    const scale = Math.min(aw / mm.crop.w, ah / mm.crop.h);
-    const zoom = clamp(Number(this._ui.mapZoom) || 1, MAP_ZOOM_MIN, MAP_ZOOM_MAX);
-    const w = Math.max(8, mm.crop.w * scale * zoom);
-    const h = Math.max(8, mm.crop.h * scale * zoom);
-    const sw = Math.max(viewport.clientWidth, w + 20);
-    const sh = Math.max(viewport.clientHeight, h + 20);
-    stage.style.width = `${sw}px`;
-    stage.style.height = `${sh}px`;
-    wrap.style.width = `${w}px`;
-    wrap.style.height = `${h}px`;
-    wrap.style.left = `${(sw - w) / 2}px`;
-    wrap.style.top = `${(sh - h) / 2}px`;
-    this._scheduleCompose();
-  }
+    if (cancelled) {
+      if (g.kind === 'zone') {
+        this._ui.zone = null;
+        this._paintOverlay();
+      }
+      return;
+    }
 
-  _centerMapViewport() {
-    const viewport = this.shadowRoot.getElementById('mapviewport');
-    const stage = this.shadowRoot.getElementById('mapstage');
-    if (!viewport || !stage) return;
-    viewport.scrollLeft = Math.max(0, (stage.scrollWidth - viewport.clientWidth) / 2);
-    viewport.scrollTop = Math.max(0, (stage.scrollHeight - viewport.clientHeight) / 2);
-  }
-  _changeMapZoom(delta) {
-    const current = clamp(Number(this._ui.mapZoom) || 1, MAP_ZOOM_MIN, MAP_ZOOM_MAX);
-    const next = clamp(Math.round((current + delta) * 10) / 10, MAP_ZOOM_MIN, MAP_ZOOM_MAX);
-    if (next === current) return;
-    this._ui.mapZoom = next;
-    this._updateMapViewportInteraction();
-    this._fitMapWrap();
-    this._centerMapViewport();
-    this._paintOverlay();
+    if (g.kind === 'zone') {
+      const z = this._ui.zone;
+      if (!z?.drawing) return;
+      z.drawing = false;
+      const w = Math.abs(z.x1 - z.x0), h = Math.abs(z.y1 - z.y0);
+      if (w < 3 || h < 3 || !this._map?.tf) {
+        this._ui.zone = null;
+      } else {
+        const a = this._map.tf.inv(Math.min(z.x0, z.x1), Math.min(z.y0, z.y1));
+        const b = this._map.tf.inv(Math.max(z.x0, z.x1), Math.max(z.y0, z.y1));
+        z.vac = [
+          Math.round(Math.min(a[0], b[0])),
+          Math.round(Math.min(a[1], b[1])),
+          Math.round(Math.max(a[0], b[0])),
+          Math.round(Math.max(a[1], b[1])),
+        ];
+      }
+      this._paintOverlay();
+      this._render();
+      return;
+    }
+
+    if (g.kind === 'room' || g.kind === 'room-or-pan') {
+      const [x, y] = this._mapPoint({ clientX: g.startX, clientY: g.startY });
+      const id = this._roomAt(x, y);
+      if (id !== null) this._toggleRoom(id);
+    }
   }
 
   _cssScale() {
@@ -1754,43 +1802,6 @@ class DreameMc1808Card extends HTMLElement {
       }
     }
     return null;
-  }
-  _mapDown(e) {
-    const m = this._map;
-    if (!m) return;
-    if (this._ui.mode === 'rooms') {
-      const [x, y] = this._mapPoint(e);
-      const id = this._roomAt(x, y);
-      if (id !== null) this._toggleRoom(id);
-    } else if (this._ui.mode === 'zone' && m.tf) {
-      e.preventDefault();
-      e.currentTarget.setPointerCapture?.(e.pointerId);
-      const [x, y] = this._mapPoint(e);
-      this._ui.zone = { x0: x, y0: y, x1: x, y1: y, drawing: true, vac: null };
-      this._paintOverlay();
-    }
-  }
-  _mapMove(e) {
-    const z = this._ui.zone;
-    if (!z?.drawing) return;
-    const [x, y] = this._mapPoint(e);
-    z.x1 = x; z.y1 = y;
-    this._paintOverlay();
-  }
-  _mapUp() {
-    const z = this._ui.zone;
-    if (!z?.drawing) return;
-    z.drawing = false;
-    const w = Math.abs(z.x1 - z.x0), h = Math.abs(z.y1 - z.y0);
-    if (w < 3 || h < 3 || !this._map?.tf) this._ui.zone = null;
-    else {
-      const a = this._map.tf.inv(Math.min(z.x0, z.x1), Math.min(z.y0, z.y1));
-      const b = this._map.tf.inv(Math.max(z.x0, z.x1), Math.max(z.y0, z.y1));
-      z.vac = [Math.round(Math.min(a[0], b[0])), Math.round(Math.min(a[1], b[1])),
-               Math.round(Math.max(a[0], b[0])), Math.round(Math.max(a[1], b[1]))];
-    }
-    this._paintOverlay();
-    this._render();
   }
   _toggleRoom(id) {
     const sel = this._ui.sel;
@@ -1880,7 +1891,7 @@ class DreameMc1808Card extends HTMLElement {
     this._updateMapBadge();
     const ui = this._ui;
     const wrap = this.shadowRoot.getElementById('mapwrap');
-    if (wrap) wrap.className = 'mapwrap ' + (ui.mode === 'rooms' ? 'pick' : ui.mode === 'zone' ? 'draw' : '');
+    if (wrap) wrap.className = 'mapwrap ' + (ui.mode === 'rooms' ? 'pick' : '');
     const s = this._cssScale();
     const fs = clamp(12 / s, 1, m.crop.w * 0.2);
     let out = '';

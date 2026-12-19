@@ -54,8 +54,8 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.49', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.49';/);
+test('version is patch release 3.1.50', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.50';/);
 });
 
 test('card renders Xiaomi raster-path without a canonical movement trail', () => {
@@ -801,7 +801,7 @@ test('map badge stays hidden while charging even when the previous DOM showed Li
 });
 
 
-test('zoomed map viewport enables explicit panning', () => {
+test('map gesture controller pans only when zoomed and keeps interaction state coherent', () => {
   const { Card } = loadCardClass();
   const card = new Card();
   card._ui = { mapZoom: 1.5, mode: 'all' };
@@ -817,19 +817,89 @@ test('zoomed map viewport enables explicit panning', () => {
     setPointerCapture() {},
     releasePointerCapture() {},
   };
-  card.shadowRoot = { getElementById: (id) => id === 'mapviewport' ? viewport : null };
+  const wrap = { getBoundingClientRect: () => ({ left: 0, top: 0, right: 400, bottom: 300 }) };
+  card.shadowRoot = { getElementById: (id) => id === 'mapviewport' ? viewport : id === 'mapwrap' ? wrap : null };
+  card._map = { crop: {} };
   card._updateMapViewportInteraction();
   assert.ok(classes.has('zoomed'));
+  assert.doesNotHave(classes, 'draw');
 
-  card._mapPanStart({ currentTarget: viewport, pointerId: 7, pointerType: 'mouse', button: 0, clientX: 100, clientY: 100, preventDefault() {} });
-  card._mapPanMove({ currentTarget: viewport, pointerId: 7, clientX: 70, clientY: 65, preventDefault() {} });
+  card._mapGestureStart({ currentTarget: viewport, pointerId: 7, pointerType: 'mouse', button: 0, clientX: 100, clientY: 100, preventDefault() {} });
+  card._mapGestureMove({ currentTarget: viewport, pointerId: 7, clientX: 70, clientY: 65, preventDefault() {} });
   assert.equal(viewport.scrollLeft, 150);
   assert.equal(viewport.scrollTop, 115);
-  card._mapPanEnd({ currentTarget: viewport, pointerId: 7 });
-  assert.equal(card._mapPan, null);
+  card._mapGestureEnd({ currentTarget: viewport, pointerId: 7 });
+  assert.equal(card._mapGesture, null);
 });
 
-test('zoomed panning remains disabled in zone mode', () => {
+test('room taps and zoomed room panning share one gesture path', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._ui = { mapZoom: 1.5, mode: 'rooms', sel: [] };
+  const classes = new Set();
+  const viewport = {
+    classList: {
+      toggle(name, on) { on ? classes.add(name) : classes.delete(name); },
+      add(name) { classes.add(name); },
+      remove(name) { classes.delete(name); },
+    },
+    scrollLeft: 120,
+    scrollTop: 80,
+    setPointerCapture() {},
+    releasePointerCapture() {},
+  };
+  const wrap = { getBoundingClientRect: () => ({ left: 0, top: 0, right: 400, bottom: 300 }) };
+  card.shadowRoot = { getElementById: (id) => id === 'mapviewport' ? viewport : id === 'mapwrap' ? wrap : null };
+  card._map = { crop: {} };
+  card._mapPoint = () => [10, 20];
+  card._roomAt = () => 7;
+  const selected = [];
+  card._toggleRoom = (id) => selected.push(id);
+
+  card._mapGestureStart({ currentTarget: viewport, pointerId: 1, pointerType: 'mouse', button: 0, clientX: 100, clientY: 100, preventDefault() {} });
+  card._mapGestureEnd({ currentTarget: viewport, pointerId: 1 });
+  assert.deepEqual(selected, [7]);
+
+  card._mapGestureStart({ currentTarget: viewport, pointerId: 2, pointerType: 'mouse', button: 0, clientX: 100, clientY: 100, preventDefault() {} });
+  card._mapGestureMove({ currentTarget: viewport, pointerId: 2, clientX: 60, clientY: 50, preventDefault() {} });
+  card._mapGestureEnd({ currentTarget: viewport, pointerId: 2 });
+  assert.deepEqual(selected, [7]);
+  assert.equal(viewport.scrollLeft, 160);
+  assert.equal(viewport.scrollTop, 130);
+});
+
+test('zone drawing is owned by the viewport gesture controller and survives zoomed mode', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._ui = { mapZoom: 1.7, mode: 'zone', zone: null };
+  const classes = new Set();
+  const viewport = {
+    classList: {
+      toggle(name, on) { on ? classes.add(name) : classes.delete(name); },
+      add(name) { classes.add(name); },
+      remove(name) { classes.delete(name); },
+    },
+    setPointerCapture() {},
+    releasePointerCapture() {},
+  };
+  const wrap = { getBoundingClientRect: () => ({ left: 0, top: 0, right: 400, bottom: 300 }) };
+  card.shadowRoot = { getElementById: (id) => id === 'mapviewport' ? viewport : id === 'mapwrap' ? wrap : null };
+  card._map = { tf: { inv: (x, y) => [x * 10, y * 10] } };
+  card._mapPoint = (e) => [e.clientX, e.clientY];
+  card._paintOverlay = () => {};
+  card._render = () => {};
+
+  card._updateMapViewportInteraction();
+  assert.ok(classes.has('draw'));
+  card._mapGestureStart({ currentTarget: viewport, pointerId: 3, pointerType: 'touch', clientX: 20, clientY: 30, preventDefault() {} });
+  assert.equal(card._ui.zone.drawing, true);
+  card._mapGestureMove({ currentTarget: viewport, pointerId: 3, clientX: 90, clientY: 120, preventDefault() {} });
+  card._mapGestureEnd({ currentTarget: viewport, pointerId: 3 });
+  assert.deepEqual(card._ui.zone.vac, [200, 300, 900, 1200]);
+  assert.equal(card._ui.zone.drawing, false);
+});
+
+test('zone mode always disables pan and enables drawing interaction', () => {
   const { Card } = loadCardClass();
   const card = new Card();
   card._ui = { mapZoom: 1.5, mode: 'zone' };
@@ -843,6 +913,7 @@ test('zoomed panning remains disabled in zone mode', () => {
   };
   card.shadowRoot = { getElementById: () => viewport };
   card._updateMapViewportInteraction();
-  card._mapPanStart({ currentTarget: viewport, pointerId: 1, pointerType: 'touch', clientX: 0, clientY: 0, preventDefault() {} });
-  assert.equal(card._mapPan, null);
+  assert.ok(classes.has('zoomed'));
+  assert.ok(classes.has('draw'));
+  assert.equal(card._mapGesture, null);
 });
