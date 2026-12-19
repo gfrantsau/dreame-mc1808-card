@@ -54,8 +54,74 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.51', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.51';/);
+test('version is patch release 3.1.52', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.52';/);
+});
+
+test('cleaning modes render Rooms, All, Zone and default to All', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._cfg = { language: 'en' };
+  card._hass = { language: 'en' };
+  card._ui = { mode: 'all' };
+
+  const html = card._htmlModes();
+  const modes = Array.from(html.matchAll(/data-a="mode" data-v="([^"]+)"/g), (m) => m[1]);
+
+  assert.deepEqual(modes, ['rooms', 'all', 'zone']);
+  assert.match(html, /data-v="all"><ha-icon[^>]*><\/ha-icon>All/);
+  assert.equal(new Card()._ui.mode, 'all');
+});
+
+test('Passes control no longer shows the Rooms & zones hint', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._cfg = { language: 'en' };
+  card._hass = { language: 'en' };
+  card._ui = { mode: 'all' };
+
+  const html = card._htmlRepeats();
+
+  assert.doesNotMatch(html, /rooms & zones/i);
+  assert.doesNotMatch(html, /для комнат и зон/i);
+});
+
+test('Clean header uses compact Area, Time and Battery metrics without stat tiles', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+
+  card._cfg = { language: 'en', name: 'Dreame MC1808' };
+  card._vid = 'vacuum.test';
+  card._hass = {
+    language: 'en',
+    states: {
+      'vacuum.test': {
+        state: 'docked',
+        attributes: { friendly_name: 'Dreame MC1808 vacuum', battery_level: 100 },
+      },
+    },
+  };
+  card._ents = {};
+  const values = { clean_time: 31, clean_area: 32, progress: null, battery: 100, charging: null, opmode: null };
+  card._n = (key) => values[key] ?? null;
+  card._v = (key) => values[key] ?? null;
+  card._attr = () => null;
+
+  const html = card._htmlHeader('docked');
+
+  const area = html.indexOf('32 m²');
+  const time = html.indexOf('31 min');
+  const battery = html.indexOf('100%');
+
+  assert.ok(area >= 0);
+  assert.ok(time > area);
+  assert.ok(battery > time);
+  assert.doesNotMatch(html, /<span>Time<\/span>/);
+  assert.doesNotMatch(html, /<span>Area<\/span>/);
+  assert.doesNotMatch(html, /class="batt/);
+  assert.doesNotMatch(html, /class="barrow"/);
+  assert.match(html, /mdi:crop-free/);
+  assert.match(html, /mdi:history/);
 });
 
 test('card renders Xiaomi raster-path without a canonical movement trail', () => {
