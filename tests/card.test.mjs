@@ -54,8 +54,8 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.15', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.15';/);
+test('version is patch release 3.1.16', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.16';/);
 });
 
 test('Zone context shows selected state and Clear instead of coordinates', () => {
@@ -296,6 +296,13 @@ test('configuration clamps map height and accepts the current visual-editor keys
   assert.equal(card._cfg.show_manual, false);
 });
 
+
+test('Spin controls stay within the MC1808 remote rotation range', () => {
+  const { Card } = loadCardClass();
+  const source = Card.toString();
+  assert.match(SOURCE, /spin_l: \{ velocity: 0, rotation: -120 \}/);
+  assert.match(SOURCE, /spin_r: \{ velocity: 0, rotation: 120 \}/);
+});
 
 test('Control tab uses the requested labels and state-specific instruction', () => {
   const { Card } = loadCardClass();

@@ -1,5 +1,5 @@
 /*!
-Dreame MC1808 Card v3.1.15 — Lovelace card for "Dreame MC1808 Card"
+Dreame MC1808 Card v3.1.16 — Lovelace card for "Dreame MC1808 Card"
 https://github.com/gfrantsau/dreame-mc1808-card
 
 v3.0.1
@@ -70,9 +70,11 @@ v3.1.14
 v3.1.15
 • Fixed manual Release workflow input handling so both `3.1.15` and `v3.1.15` are accepted.
 • Updated repository documentation to use the Control tab naming.
+v3.1.16
+• Fixed Spin left/right remote-control commands to stay within the MC1808 service rotation range of -120…120 degrees.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.15';
+const CARD_VERSION = '3.1.16';
 
 const HDR_H = 166;
 const TABS_H = 42;
@@ -155,8 +157,8 @@ const MANUAL_BASE = {
   back: { velocity: -200, rotation: 0 },
   left: { velocity: 60, rotation: -120 },
   right: { velocity: 60, rotation: 120 },
-  spin_l: { velocity: 0, rotation: -140 },
-  spin_r: { velocity: 0, rotation: 140 },
+  spin_l: { velocity: 0, rotation: -120 },
+  spin_r: { velocity: 0, rotation: 120 },
 };
 const SPEEDS = [['slow', 0.55], ['normal', 1], ['fast', 1.45]];
 
