@@ -1,7 +1,9 @@
 /*!
-Dreame MC1808 Card v3.1.41 — Lovelace card for "Dreame MC1808 Card"
+Dreame MC1808 Card v3.1.42 — Lovelace card for "Dreame MC1808 Card"
 https://github.com/gfrantsau/dreame-mc1808-card
 
+v3.1.42
+• Restored the pre-v3.1.39 movement-trail visual style; trail color, opacity and line weight are back to the earlier subtler appearance.
 v3.1.41
 • Persisted movement trails from a previous completed cleaning session are revealed immediately after a page/card reload instead of appearing only after a later state update or map interaction.
 v3.1.40
@@ -135,7 +137,7 @@ v3.1.27
 • Keeps stale raster PATH hidden once shared trail mode has started.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.41';
+const CARD_VERSION = '3.1.42';
 
 const HDR_H = 166;
 const TABS_H = 42;
@@ -1782,7 +1784,7 @@ class DreameMc1808Card extends HTMLElement {
     const s = this._cssScale();
     const band = 8 / s;
     const core = 2.3 / s;
-    g.innerHTML = `<path d="${d}" fill="none" stroke="#9ccaff" stroke-width="${band.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round" opacity=".32"/><path d="${d}" fill="none" stroke="#b9ddff" stroke-width="${core.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round" opacity=".95"/>`;
+    g.innerHTML = `<path d="${d}" fill="none" stroke="#93c2ee" stroke-width="${band.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round" opacity=".18"/><path d="${d}" fill="none" stroke="#93c2ee" stroke-width="${core.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round" opacity=".55"/>`;
   }
 
   _updateLivePosition() {
