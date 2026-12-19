@@ -1,5 +1,5 @@
 /*!
-Dreame MC1808 Card v3.1.36 — Lovelace card for "Dreame MC1808 Card"
+Dreame MC1808 Card v3.1.37 — Lovelace card for "Dreame MC1808 Card"
 https://github.com/gfrantsau/dreame-mc1808-card
 
 v3.1.37
@@ -1930,11 +1930,6 @@ class DreameMc1808Card extends HTMLElement {
     if (age) {
       const upd = this._v('map_updated');
       age.textContent = upd ? `${this.t('map_updated_line')} ${this._ago(upd)}` : this.t('no_map');
-    }
-    const rb = this.shadowRoot.querySelector('.maptools .iconbtn');
-    if (rb) {
-      rb.classList.toggle('spin', !!this._ui.mapBusy);
-      rb.disabled = !this._ents.b_refresh_map || this._s('b_refresh_map')?.state === 'unavailable' || !!this._ui.mapBusy;
     }
   }
 
