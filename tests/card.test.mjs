@@ -484,7 +484,7 @@ test('new shared session replaces canonical trail with its empty initial state',
   assert.deepEqual(card._trailVac, []);
 });
 
-test('charger pixel position stays fixed while map geometry is stable', () => {
+test('charger marker uses the stable coordinate transform', () => {
   const { Card } = loadCardClass();
   const card = new Card();
   card._map = {
@@ -493,9 +493,7 @@ test('charger pixel position stays fixed while map geometry is stable', () => {
     crop: { x: 0, y: 0, w: 200, h: 200 },
     sprites: [],
   };
-  card._chargerGeometryStable = true;
-  card._lastChargerPx = [42, 48];
-  card._hass = { states: { 'image.test': { attributes: { charger: [60, 70] } } } };
+  card._hass = { states: { 'image.test': { attributes: { charger: [42, 48] } } } };
   card._ents = { image: 'image.test' };
   const svg = { innerHTML: '' };
   card.shadowRoot = {
