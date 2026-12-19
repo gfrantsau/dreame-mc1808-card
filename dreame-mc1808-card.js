@@ -607,7 +607,7 @@ class DreameMc1808Card extends HTMLElement {
     this._toastTimer = null; this._tick = null; this._hold = null; this._remoteActive = false;
     this._lastRefs = null;
     this._dispPos = null; this._posTarget = null; this._posAnim = null; this._posKind = 'none';
-    this._rasterPathSession = null; this._rasterPathVisible = true; this._rasterPathHideRevision = null;
+    this._rasterPathSession = null; this._rasterPathVisible = true; this._rasterPathHideRevision = null; this._rasterPathRevision = null;
     this._lastRobotVac = null;
     this._lastChargerVac = null;
     this._ro = null; this._composeRaf = null; this._posTick = null;
@@ -1136,17 +1136,23 @@ class DreameMc1808Card extends HTMLElement {
     const session = img?.attributes?.movement_trail_session || null;
     if (!session) return;
 
+    const freshMapFrame = this._rasterPathRevision !== null
+      && revision !== null
+      && revision !== this._rasterPathRevision;
+
     if (this._rasterPathSession === null) {
       this._rasterPathSession = session;
       this._rasterPathVisible = true;
       this._rasterPathHideRevision = null;
+      this._rasterPathRevision = revision;
       return;
     }
 
     if (session !== this._rasterPathSession) {
       this._rasterPathSession = session;
-      this._rasterPathVisible = false;
-      this._rasterPathHideRevision = revision;
+      this._rasterPathVisible = freshMapFrame;
+      this._rasterPathHideRevision = freshMapFrame ? null : revision;
+      this._rasterPathRevision = revision;
       return;
     }
 
@@ -1154,6 +1160,8 @@ class DreameMc1808Card extends HTMLElement {
       this._rasterPathVisible = true;
       this._rasterPathHideRevision = null;
     }
+
+    this._rasterPathRevision = revision;
   }
 
   /* ================= MAP ================= */

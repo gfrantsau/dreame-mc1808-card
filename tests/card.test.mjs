@@ -60,7 +60,7 @@ test('version is patch release 3.1.47', () => {
 
 test('card renders Xiaomi raster-path without a canonical movement trail', () => {
   assert.doesNotMatch(SOURCE, /_trailVac|_trailVisibleCount|_trailPendingTargetIndex|_updateTrailOverlay|_trailTargetIndexForFix|_commitReachedTrailPoint/);
-  assert.doesNotMatch(SOURCE, /<g id="trailg"><\\/g>/);
+  assert.ok(!SOURCE.includes('<g id="trailg">'));
   assert.match(SOURCE, /const pa = this\._rasterPathVisible \? smoothstep/);
 });
 
@@ -83,6 +83,12 @@ test('new cleaning session hides the old raster path until a fresh map frame arr
   card._syncRasterSession(
     { attributes: { movement_trail_session: 'session-2' } },
     'map-2',
+  );
+  assert.equal(card._rasterPathVisible, true);
+
+  card._syncRasterSession(
+    { attributes: { movement_trail_session: 'session-3' } },
+    'map-3',
   );
   assert.equal(card._rasterPathVisible, true);
 });
