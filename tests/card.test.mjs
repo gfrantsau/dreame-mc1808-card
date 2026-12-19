@@ -54,8 +54,8 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.27', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.27';/);
+test('version is patch release 3.1.28', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.28';/);
 });
 
 test('Zone context shows selected state and Clear instead of coordinates', () => {
@@ -425,6 +425,14 @@ test('Control tab no longer renders spin controls', () => {
 test('map no longer renders the LIVE badge', () => {
   assert.doesNotMatch(SOURCE, /this\.t\('live'\)/);
   assert.doesNotMatch(SOURCE, /live: 'LIVE'/);
+});
+
+test('map color-wave effect is completely removed', () => {
+  assert.doesNotMatch(SOURCE, /\.sheen\b/);
+  assert.doesNotMatch(SOURCE, /@keyframes sweep/);
+  assert.doesNotMatch(SOURCE, /animation:sweep/);
+  assert.doesNotMatch(SOURCE, /const sheen/);
+  assert.doesNotMatch(SOURCE, /<div class="sheen">/);
 });
 
 test('Control tab uses the requested labels and state-specific instruction', () => {
