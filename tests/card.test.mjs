@@ -790,3 +790,50 @@ test('map badge stays hidden while charging even when the previous DOM showed Li
   card._updateMapBadge();
   assert.equal(badgeHtml, '');
 });
+
+
+test('zoomed map viewport enables explicit panning', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._ui = { mapZoom: 1.5, mode: 'all' };
+  const classes = new Set();
+  const viewport = {
+    classList: {
+      toggle(name, on) { on ? classes.add(name) : classes.delete(name); },
+      add(name) { classes.add(name); },
+      remove(name) { classes.delete(name); },
+    },
+    scrollLeft: 120,
+    scrollTop: 80,
+    setPointerCapture() {},
+    releasePointerCapture() {},
+  };
+  card.shadowRoot = { getElementById: (id) => id === 'mapviewport' ? viewport : null };
+  card._updateMapViewportInteraction();
+  assert.ok(classes.has('zoomed'));
+
+  card._mapPanStart({ currentTarget: viewport, pointerId: 7, pointerType: 'mouse', button: 0, clientX: 100, clientY: 100, preventDefault() {} });
+  card._mapPanMove({ currentTarget: viewport, pointerId: 7, clientX: 70, clientY: 65, preventDefault() {} });
+  assert.equal(viewport.scrollLeft, 150);
+  assert.equal(viewport.scrollTop, 115);
+  card._mapPanEnd({ currentTarget: viewport, pointerId: 7 });
+  assert.equal(card._mapPan, null);
+});
+
+test('zoomed panning remains disabled in zone mode', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._ui = { mapZoom: 1.5, mode: 'zone' };
+  const classes = new Set();
+  const viewport = {
+    classList: {
+      toggle(name, on) { on ? classes.add(name) : classes.delete(name); },
+      add(name) { classes.add(name); },
+      remove(name) { classes.delete(name); },
+    },
+  };
+  card.shadowRoot = { getElementById: () => viewport };
+  card._updateMapViewportInteraction();
+  card._mapPanStart({ currentTarget: viewport, pointerId: 1, pointerType: 'touch', clientX: 0, clientY: 0, preventDefault() {} });
+  assert.equal(card._mapPan, null);
+});
