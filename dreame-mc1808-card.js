@@ -1746,6 +1746,14 @@ class DreameMc1808Card extends HTMLElement {
       if (sprite) dockPx = [sprite.cx, sprite.cy];
     }
 
+    if (dockPx) {
+      const r = 9 / s;
+      out += `<g transform="translate(${dockPx[0].toFixed(2)} ${dockPx[1].toFixed(2)})">
+        <rect x="${(-r).toFixed(2)}" y="${(-r * 0.75).toFixed(2)}" width="${(r * 2).toFixed(2)}" height="${(r * 1.5).toFixed(2)}"
+          rx="${(r * 0.45).toFixed(2)}" fill="rgba(10,16,28,.88)" stroke="var(--acc)" stroke-width="${(1.6 / s).toFixed(2)}"/>
+        <path d="M ${(-r * 0.22).toFixed(2)} ${(-r * 0.34).toFixed(2)} L ${(r * 0.16).toFixed(2)} 0 L ${(-r * 0.05).toFixed(2)} 0 L ${(r * 0.22).toFixed(2)} ${(r * 0.36).toFixed(2)} L ${(-r * 0.16).toFixed(2)} 0 L ${(r * 0.05).toFixed(2)} 0 Z" fill="var(--acc)"/></g>`;
+    }
+
 
     if (m.rooms.length) {
       const rooms = this._rooms();
