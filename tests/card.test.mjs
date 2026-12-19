@@ -54,8 +54,8 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.34', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.34';/);
+test('version is patch release 3.1.35', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.35';/);
 });
 
 test('Zone context shows selected state and Clear instead of coordinates', () => {
@@ -358,6 +358,26 @@ test('movement trail remains immutable when the robot moves or turns back', () =
   card._updateTrailOverlay();
 
   assert.match(trailg.innerHTML, /M 0\.00 0\.00 L 100\.00 0\.00 L 100\.00 50\.00 L 50\.00 50\.00/);
+});
+
+test('movement trail waits for the received target coordinate to be reached', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  const trailg = { innerHTML: '' };
+  card.shadowRoot = {
+    getElementById: (id) => id === 'trailg' ? trailg : null,
+  };
+  card._map = { tf: { fwd: (x, y) => [x, y] }, floorBox: [-100, -100, 300, 300] };
+  card._trailVac = [[0, 0], [100, 0], [100, 50]];
+  card._trailVisibleCount = 2;
+  card._cssScale = () => 1;
+
+  card._updateTrailOverlay();
+  assert.match(trailg.innerHTML, /M 0\.00 0\.00 L 100\.00 0\.00/);
+  assert.doesNotMatch(trailg.innerHTML, /100\.00 50\.00/);
+
+  card._commitReachedTrailPoint(2);
+  assert.match(trailg.innerHTML, /M 0\.00 0\.00 L 100\.00 0\.00 L 100\.00 50\.00/);
 });
 
 test('returning to the dock never extends the movement trail', () => {
