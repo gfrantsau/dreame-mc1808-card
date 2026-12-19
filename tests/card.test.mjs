@@ -55,7 +55,7 @@ test('card JavaScript parses and registers without browser globals', () => {
 });
 
 test('version is patch release 3.1.24', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.25';/);
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.26';/);
 });
 
 test('Zone context shows selected state and Clear instead of coordinates', () => {
@@ -548,6 +548,7 @@ test('charger marker survives when its coordinate is outside the detected floor 
     },
   };
   card._ui = { mode: 'all', sel: [], zone: null };
+  card._map.rooms = [];
   card._rooms = () => [];
   card._cssScale = () => 1;
   card._refreshMapFoot = () => {};
