@@ -1,7 +1,9 @@
 /*!
-Dreame MC1808 Card v3.1.35 — Lovelace card for "Dreame MC1808 Card"
+Dreame MC1808 Card v3.1.36 — Lovelace card for "Dreame MC1808 Card"
 https://github.com/gfrantsau/dreame-mc1808-card
 
+v3.1.36
+• Movement trail acknowledgement is now strictly sequential: a newly received route point is revealed only after the robot reaches that exact point. The rendered route starts at the latched charging station and never guesses an older point during backtracking.
 v3.1.35
 • Movement trail points are revealed only after the robot reaches the corresponding received coordinate. Previously confirmed history remains fixed, including during turns and backtracking.
 v3.1.34
@@ -120,7 +122,7 @@ v3.1.27
 • Keeps stale raster PATH hidden once shared trail mode has started.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.35';
+const CARD_VERSION = '3.1.36';
 
 const HDR_H = 166;
 const TABS_H = 42;
@@ -1102,15 +1104,15 @@ class DreameMc1808Card extends HTMLElement {
     if (session !== this._trailSession) {
       this._trailSession = session;
       this._trailVac = normalized;
-      // The newest received point may still be the robot's current target.
-      // Keep the already-known prefix visible and reveal the newest point
-      // only when the live marker actually reaches it.
-      this._trailVisibleCount = Math.max(0, normalized.length - 1);
+      this._trailVisibleCount = 0;
       this._trailPendingTargetIndex = -1;
-    } else if (normalized.length > 0 || this._trailVac.length === 0) {
+    } else {
       this._trailVac = normalized;
       this._trailVisibleCount = Math.min(this._trailVisibleCount, normalized.length);
-      if (this._trailPendingTargetIndex >= normalized.length) {
+      if (
+        this._trailPendingTargetIndex >= normalized.length
+        || this._trailPendingTargetIndex < this._trailVisibleCount
+      ) {
         this._trailPendingTargetIndex = -1;
       }
     }
@@ -1118,38 +1120,25 @@ class DreameMc1808Card extends HTMLElement {
     this._suppressRasterPath = true;
   }
 
-  _trailIndexForFix(fix) {
-    if (!fix || fix.kind !== 'live' || !this._trailVac.length) return -1;
-
-    if (Array.isArray(fix.vac) && fix.vac.length >= 2) {
-      let best = -1;
-      let bestDistance = Infinity;
-      for (let i = this._trailVisibleCount; i < this._trailVac.length; i++) {
-        const point = this._trailVac[i];
-        const distance = Math.hypot(
-          point[0] - fix.vac[0],
-          point[1] - fix.vac[1],
-        );
-        if (distance < bestDistance) {
-          bestDistance = distance;
-          best = i;
-        }
-      }
-      if (best >= 0 && bestDistance <= 3) return best;
+  _trailTargetIndexForFix(fix) {
+    if (
+      !fix
+      || fix.kind !== 'live'
+      || !Array.isArray(fix.vac)
+      || fix.vac.length < 2
+      || this._trailVisibleCount >= this._trailVac.length
+    ) {
+      return -1;
     }
 
-    if (typeof this._map?.tf?.fwd !== 'function') return -1;
-    let best = -1;
-    let bestDistance = Infinity;
-    for (let i = this._trailVisibleCount; i < this._trailVac.length; i++) {
-      const p = this._map.tf.fwd(this._trailVac[i][0], this._trailVac[i][1]);
-      const distance = Math.hypot(p[0] - fix.p[0], p[1] - fix.p[1]);
-      if (distance < bestDistance) {
-        bestDistance = distance;
-        best = i;
-      }
-    }
-    return best >= 0 && bestDistance <= 8 ? best : -1;
+    const lastIndex = this._trailVac.length - 1;
+    const target = this._trailVac[lastIndex];
+    const distance = Math.hypot(
+      target[0] - fix.vac[0],
+      target[1] - fix.vac[1],
+    );
+
+    return distance <= 3 ? lastIndex : -1;
   }
 
   _commitReachedTrailPoint(index) {
@@ -1692,12 +1681,24 @@ class DreameMc1808Card extends HTMLElement {
     if (!m?.tf || !g) return;
 
     const canonical = [];
-    for (const vac of this._trailVac) {
-      const p = m.tf.fwd(vac[0], vac[1]);
-      if (this._inPlan(p[0], p[1])) canonical.push(p);
+    const visible = this._trailVac.slice(0, Math.min(this._trailVisibleCount, this._trailVac.length));
+
+    const charger = this._chargerVac();
+    if (charger) {
+      const p = m.tf.fwd(charger[0], charger[1]);
+      if (this._inPlan(p[0], p[1]) || this._inCrop(p[0], p[1])) canonical.push(p);
     }
 
-    const points = canonical.slice(0, Math.min(this._trailVisibleCount, canonical.length));
+    for (const vac of visible) {
+      const p = m.tf.fwd(vac[0], vac[1]);
+      if (!this._inPlan(p[0], p[1])) continue;
+      const previous = canonical.at(-1);
+      if (!previous || Math.hypot(p[0] - previous[0], p[1] - previous[1]) > 1) {
+        canonical.push(p);
+      }
+    }
+
+    const points = canonical;
     if (points.length < 2) {
       g.innerHTML = '';
       return;
@@ -1719,7 +1720,7 @@ class DreameMc1808Card extends HTMLElement {
       return;
     }
     const next = fix.p;
-    const trailTargetIndex = this._trailIndexForFix(fix);
+    const trailTargetIndex = this._trailTargetIndexForFix(fix);
     this._posKind = fix.kind;
     const moved = !this._posTarget || Math.hypot(next[0] - this._posTarget[0], next[1] - this._posTarget[1]) > 0.25;
     if (!this._posTarget) {
