@@ -54,8 +54,8 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.7', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3\.1\.7';/);
+test('version is patch release 3.1.8', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3\.1\.8';/);
 });
 
 test('Zone context shows selected state and Clear instead of coordinates', () => {
@@ -170,6 +170,26 @@ test('room entity data supports both array and object forms', () => {
   const arrayState = { attributes: { rooms: [{ id: 3, name: 'Bedroom' }] } };
   card._s = (key) => key === 'image' ? arrayState : null;
   assert.deepEqual(normalize(card._rooms()), [{ id: 3, name: 'Bedroom' }]);
+});
+
+test('live position updater retargets the robot marker without a full card render', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  const robotg = {};
+  card.shadowRoot = { getElementById: (id) => id === 'robotg' ? robotg : null };
+  card._map = { tf: {} };
+  card._resolveRobot = () => ({ p: [40, 55], kind: 'live' });
+  card._posTarget = [10, 15];
+  card._dispPos = [12, 18];
+  let animations = 0;
+  card._startPosAnim = () => { animations += 1; };
+  card._updateMarker = () => {};
+
+  card._updateLivePosition();
+
+  assert.deepEqual(card._posTarget, [40, 55]);
+  assert.equal(card._posKind, 'live');
+  assert.equal(animations, 1);
 });
 
 test('release workflow uses release-branch creation and does not re-trigger on tags', () => {

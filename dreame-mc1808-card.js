@@ -48,9 +48,11 @@ v3.1.6
 • Fixed release automation so tag creation cannot trigger a duplicate second Release workflow run.
 v3.1.7
 • Restored the release-branch creation flow as the single automatic release trigger so main and published releases use the same release path.
+v3.1.8
+• Fixed live robot movement on the map by updating the position independently from the full card render and smoothly retargeting the SVG marker.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.7';
+const CARD_VERSION = '3.1.8';
 
 const HDR_H = 166;
 const TABS_H = 42;
@@ -503,7 +505,7 @@ class DreameMc1808Card extends HTMLElement {
     this._toastTimer = null; this._tick = null; this._hold = null; this._remoteActive = false;
     this._lastRefs = null;
     this._dispPos = null; this._posTarget = null; this._posAnim = null; this._posKind = 'none';
-    this._ro = null; this._composeRaf = null;
+    this._ro = null; this._composeRaf = null; this._posTick = null;
   }
 
   static getConfigElement() { return document.createElement('dreame-mc1808-card-editor'); }
@@ -535,6 +537,7 @@ class DreameMc1808Card extends HTMLElement {
     this._lastRefs = refs;
     if (prev && prev.length === refs.length && refs.every((r, i) => r === prev[i])) return;
     this._render();
+    this._updateLivePosition();
   }
 
   getCardSize() {
@@ -545,6 +548,9 @@ class DreameMc1808Card extends HTMLElement {
 
   connectedCallback() {
     this._tick = setInterval(() => this._render(), 15000);
+    this._posTick = setInterval(() => {
+      if (this._state === 'cleaning' || this._state === 'returning') this._updateLivePosition();
+    }, 500);
     if (typeof ResizeObserver !== 'undefined') {
       this._tabsRO = new ResizeObserver(() => this._syncTabUnderline());
       const t = this.shadowRoot?.getElementById('tabs');
@@ -553,6 +559,8 @@ class DreameMc1808Card extends HTMLElement {
   }
   disconnectedCallback() {
     clearInterval(this._tick);
+    clearInterval(this._posTick);
+    this._posTick = null;
     this._tabsRO?.disconnect(); this._tabsRO = null;
     this._stopHold(false);
     this._exitRemote();
@@ -1495,6 +1503,39 @@ class DreameMc1808Card extends HTMLElement {
     this._scheduleCompose();
     this._paintOverlay();
     this._render();
+  }
+
+  _updateLivePosition() {
+    const m = this._map;
+    if (!m?.tf || !this.shadowRoot?.getElementById('robotg')) return;
+
+    const fix = this._resolveRobot();
+    if (!fix) {
+      if (this._dispPos) {
+        this._posKind = 'stale';
+        this._updateMarker();
+      }
+      return;
+    }
+
+    const next = fix.p;
+    this._posKind = fix.kind;
+    const moved = !this._posTarget
+      || Math.hypot(next[0] - this._posTarget[0], next[1] - this._posTarget[1]) > 0.25;
+
+    if (!this._posTarget) {
+      this._posTarget = [...next];
+      this._dispPos = [...next];
+      this._updateMarker();
+      return;
+    }
+
+    this._posTarget = [...next];
+    if (moved) this._startPosAnim();
+    else if (!this._posAnim) {
+      this._dispPos = [...next];
+      this._updateMarker();
+    }
   }
 
   _stopPosAnim() { if (this._posAnim) { cancelAnimationFrame(this._posAnim); this._posAnim = null; } }
