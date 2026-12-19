@@ -315,7 +315,7 @@ test('map redraw restores the existing movement trail before resolving the robot
   assert.ok(trail < resolve, 'trail restoration must not depend on a current robot position fix');
 });
 
-test('last charger coordinate is used when the charger attribute is temporarily missing', () => {
+test('charger coordinate remains stable when later map frames jitter', () => {
   const { Card } = loadCardClass();
   const card = new Card();
   card._ents = { image: 'image.test' };
@@ -325,7 +325,7 @@ test('last charger coordinate is used when the charger attribute is temporarily 
   card._hass.states['image.test'] = { attributes: {} };
   assert.deepEqual(Array.from(card._chargerVac()), [12, 34]);
   card._hass.states['image.test'] = { attributes: { charger: { x: 20, y: 30 } } };
-  assert.deepEqual(Array.from(card._chargerVac()), [20, 30]);
+  assert.deepEqual(Array.from(card._chargerVac()), [12, 34]);
 });
 
 test('trail stays behind the moving robot until the latest fix is reached', () => {
