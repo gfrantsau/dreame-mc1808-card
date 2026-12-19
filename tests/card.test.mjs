@@ -54,8 +54,8 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.33', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.33';/);
+test('version is patch release 3.1.34', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.34';/);
 });
 
 test('Zone context shows selected state and Clear instead of coordinates', () => {
@@ -375,13 +375,11 @@ test('returning to the dock never extends the movement trail', () => {
   card._dispPos = [150, 0];
   card._posKind = 'live';
   card._cssScale = () => 1;
-  card._smoothSvgPath = (points) => points.map((point) => point.join(',')).join('|');
-
   card._hass = { states: { 'vacuum.test': { state: 'returning', attributes: {} } } };
   card._vid = 'vacuum.test';
   card._updateTrailOverlay();
 
-  assert.match(trailg.innerHTML, /0,0\|100,0/);
+  assert.match(trailg.innerHTML, /M 0\.00 0\.00 L 100\.00 0\.00/);
   assert.doesNotMatch(trailg.innerHTML, /150,0/);
 });
 
