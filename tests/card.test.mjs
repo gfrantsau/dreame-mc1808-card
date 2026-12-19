@@ -54,8 +54,8 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.43', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.43';/);
+test('version is patch release 3.1.44', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.44';/);
 });
 
 
@@ -68,6 +68,23 @@ test('movement trail uses the pre-v3.1.39 subtle visual style', () => {
   assert.match(SOURCE.slice(blockStart, blockStart + 650), /opacity="\.55"/);
   assert.doesNotMatch(SOURCE.slice(blockStart, blockStart + 650), /#b9ddff/);
   assert.doesNotMatch(SOURCE.slice(blockStart, blockStart + 650), /opacity="\.95"/);
+});
+
+
+test('settings expose a dedicated map regeneration action when the integration provides it', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._cfg = { language: 'en' };
+  card._hass = { language: 'en' };
+  card._ui = { mapBusy: false };
+  card._ents = { b_refresh_map: 'button.refresh', b_regenerate_map: 'button.regenerate' };
+  card._s = (key) => ({ state: key === 'b_refresh_map' || key === 'b_regenerate_map' ? 'unknown' : 'off' });
+  card._v = () => null;
+  const html = card._htmlSettings();
+
+  assert.match(html, /data-a="refresh_map"/);
+  assert.match(html, /data-a="regenerate_map"/);
+  assert.match(html, /mdi:map-refresh/);
 });
 
 
