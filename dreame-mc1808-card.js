@@ -90,12 +90,14 @@ v3.1.22
 • Reprojects the last known robot coordinate onto newly refreshed map geometry instead of dropping the marker.
 v3.1.23
 • Keeps the last valid charging-station coordinate as a persistent fallback across map refreshes and temporary loss of the charger attribute.
+v3.1.25
+• Starts every newly detected shared cleaning session with an empty trail and suppresses stale raster paths.
 v3.1.24
 • Syncs the movement trail from the shared integration `image` entity so all devices render the same cleaning route.
 • Preserves local interpolation between shared trail updates without allowing one browser to diverge from the persisted route.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.25';
+const CARD_VERSION = '3.1.26';
 
 const HDR_H = 166;
 const TABS_H = 42;
@@ -1365,6 +1367,12 @@ class DreameMc1808Card extends HTMLElement {
     if (vp && typeof vp.x === 'number' && typeof vp.y === 'number') return [vp.x, vp.y];
     return null;
   }
+  _inCrop(px, py) {
+    const m = this._map;
+    if (!m?.crop) return false;
+    const { x, y, w, h } = m.crop;
+    return px >= x && py >= y && px <= x + w && py <= y + h;
+  }
   _inPlan(px, py) {
     const m = this._map;
     if (!m) return false;
@@ -1386,11 +1394,16 @@ class DreameMc1808Card extends HTMLElement {
           this._lastRobotVac = [...ch];
           return { p: [u, v], kind: 'dock' };
         }
+        if (this._inCrop(u, v)) {
+          this._lastRobotVac = [...ch];
+          return { p: [u, v], kind: 'stale' };
+        }
       }
       if (m.sprites.length) return { p: [m.sprites[0].cx, m.sprites[0].cy], kind: 'dock' };
       if (this._lastRobotVac) {
         const [u, v] = m.tf.fwd(this._lastRobotVac[0], this._lastRobotVac[1]);
         if (this._inPlan(u, v)) return { p: [u, v], kind: 'stale' };
+        if (this._inCrop(u, v)) return { p: [u, v], kind: 'stale' };
       }
       return null;
     }
@@ -1403,6 +1416,7 @@ class DreameMc1808Card extends HTMLElement {
     if (this._lastRobotVac) {
       const [u, v] = m.tf.fwd(this._lastRobotVac[0], this._lastRobotVac[1]);
       if (this._inPlan(u, v)) return { p: [u, v], kind: 'stale' };
+      if (this._inCrop(u, v)) return { p: [u, v], kind: 'stale' };
     }
     // fallback: robot sprite baked into the raster (largest blob that is not the dock)
     if (m.sprites.length) {
@@ -1753,9 +1767,18 @@ class DreameMc1808Card extends HTMLElement {
     let dockPx = null;
     if (m.tf && ch) {
       const [du, dv] = m.tf.fwd(ch[0], ch[1]);
-      if (this._inPlan(du, dv)) dockPx = [du, dv];
+      if (this._inPlan(du, dv) || this._inCrop(du, dv)) dockPx = [du, dv];
     }
-    if (!dockPx && m.sprites.length && this._docked) dockPx = [m.sprites[0].cx, m.sprites[0].cy];
+    if (!dockPx && m.sprites.length) {
+      const [cx, cy] = ch && m.tf ? m.tf.fwd(ch[0], ch[1]) : [m.sprites[0].cx, m.sprites[0].cy];
+      const sprite = m.sprites.reduce((best, candidate) => {
+        if (!best) return candidate;
+        const db = (best.cx - cx) ** 2 + (best.cy - cy) ** 2;
+        const dc = (candidate.cx - cx) ** 2 + (candidate.cy - cy) ** 2;
+        return dc < db ? candidate : best;
+      }, null);
+      if (sprite) dockPx = [sprite.cx, sprite.cy];
+    }
     if (dockPx) {
       const r = 9 / s;
       out += `<g transform="translate(${dockPx[0].toFixed(2)} ${dockPx[1].toFixed(2)})">

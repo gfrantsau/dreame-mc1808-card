@@ -503,3 +503,60 @@ test('shared trail is authoritative even when a client has stale local points', 
   });
   assert.equal(JSON.stringify(card._trailVac), JSON.stringify([[10, 20]]));
 });
+
+
+test('robot marker survives when calibration briefly places the saved position outside the floor plan', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._map = {
+    tf: { fwd: (x, y) => [x, y] },
+    floorBox: [20, 20, 80, 80],
+    crop: { x: 0, y: 0, w: 100, h: 100 },
+    sprites: [],
+  };
+  card._docked = false;
+  card._posVac = () => null;
+  card._lastRobotVac = [10, 10];
+  const fix = card._resolveRobot();
+  assert.deepEqual(Array.from(fix.p), [10, 10]);
+  assert.equal(fix.kind, 'stale');
+});
+
+test('charger marker survives when its coordinate is outside the detected floor plan', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._map = {
+    tf: { fwd: (x, y) => [x, y] },
+    floorBox: [20, 20, 80, 80],
+    crop: { x: 0, y: 0, w: 100, h: 100 },
+    sprites: [],
+  };
+  card._hass = {
+    states: {
+      'image.test': { attributes: { charger: [10, 10] } },
+    },
+  };
+  card._ents = { image: 'image.test' };
+  card._docked = true;
+  const svg = {
+    innerHTML: '',
+  };
+  card.shadowRoot = {
+    getElementById: (id) => {
+      if (id === 'mov') return svg;
+      if (id === 'mapwrap') return { getBoundingClientRect: () => ({ width: 100 }) };
+      if (id === 'trailg' || id === 'robotg') return { innerHTML: '' };
+      return null;
+    },
+  };
+  card._ui = { mode: 'all', sel: [], zone: null };
+  card._rooms = () => [];
+  card._cssScale = () => 1;
+  card._refreshMapFoot = () => {};
+  card._updateTrailOverlay = () => {};
+  card._updateMarker = () => {};
+  card._roomName = () => '';
+  card._chargerVac = Card.prototype._chargerVac;
+  card._paintOverlay();
+  assert.match(svg.innerHTML, /translate\(10\.00 10\.00\)/);
+});
