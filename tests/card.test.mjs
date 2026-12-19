@@ -501,5 +501,5 @@ test('shared trail is authoritative even when a client has stale local points', 
       movement_trail: [[10, 20]],
     },
   });
-  assert.deepEqual(card._trailVac, [[10, 20]]);
+  assert.equal(JSON.stringify(card._trailVac), JSON.stringify([[10, 20]]));
 });
