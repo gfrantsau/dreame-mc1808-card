@@ -54,8 +54,8 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.37', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.37';/);
+test('version is patch release 3.1.38', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.38';/);
 });
 
 
@@ -136,6 +136,54 @@ test('map zoom keeps the map centered while changing its rendered size', () => {
   assert.equal(wrap.style.height, '380px');
   assert.equal(wrap.style.left, '-180px');
   assert.equal(wrap.style.top, '-40px');
+});
+
+
+test('movement trail keeps points inside the map crop even when outside the detected floor box', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  const trailg = { innerHTML: '' };
+  card.shadowRoot = { getElementById: (id) => id === 'trailg' ? trailg : null };
+  card._map = {
+    tf: { fwd: (x, y) => [x, y] },
+    floorBox: [20, 20, 80, 80],
+    crop: { x: 0, y: 0, w: 100, h: 100 },
+  };
+  card._trailVac = [[10, 10], [50, 50]];
+  card._trailVisibleCount = 2;
+  card._chargerVac = () => null;
+  card._updateTrailOverlay();
+
+  assert.match(trailg.innerHTML, /M 10\.00 10\.00 L 50\.00 50\.00/);
+});
+
+test('zoomed map uses a larger scroll stage and keeps the map centered initially', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  const viewport = { clientWidth: 400, clientHeight: 300, scrollWidth: 800, scrollHeight: 600, scrollLeft: 0, scrollTop: 0 };
+  const stage = { style: {}, scrollWidth: 780, scrollHeight: 400 };
+  const wrap = { style: {} };
+  card.shadowRoot = {
+    getElementById: (id) => id === 'maparea' ? { clientWidth: 400, clientHeight: 300 } :
+      id === 'mapviewport' ? viewport : id === 'mapstage' ? stage : id === 'mapwrap' ? wrap : null,
+  };
+  card._map = { crop: { x: 0, y: 0, w: 100, h: 50 } };
+  card._ui = { mapZoom: 2 };
+  card._scheduleCompose = () => {};
+
+  card._fitMapWrap();
+  assert.equal(wrap.style.width, '760px');
+  assert.equal(wrap.style.height, '380px');
+  assert.equal(wrap.style.left, '10px');
+  assert.equal(wrap.style.top, '10px');
+  assert.equal(stage.style.width, '780px');
+  assert.equal(stage.style.height, '400px');
+
+  stage.scrollWidth = 780;
+  stage.scrollHeight = 400;
+  card._centerMapViewport();
+  assert.equal(viewport.scrollLeft, 190);
+  assert.equal(viewport.scrollTop, 50);
 });
 
 test('Zone context shows selected state and Clear instead of coordinates', () => {
