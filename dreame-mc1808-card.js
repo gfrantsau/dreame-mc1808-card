@@ -95,7 +95,7 @@ v3.1.24
 • Preserves local interpolation between shared trail updates without allowing one browser to diverge from the persisted route.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.24';
+const CARD_VERSION = '3.1.25';
 
 const HDR_H = 166;
 const TABS_H = 42;
@@ -1105,12 +1105,13 @@ class DreameMc1808Card extends HTMLElement {
       this._trailSession = session;
       this._trailVac = normalized;
       this._trailState = null;
+      this._suppressRasterPath = true;
+      this._pendingCleanMapKey = this._mapKey;
       return;
     }
     if (session && !this._trailSession) this._trailSession = session;
-    if (!this._trailVac.length || normalized.length >= this._trailVac.length) {
-      this._trailVac = normalized;
-    }
+    if (session) this._suppressRasterPath = true;
+    this._trailVac = normalized;
   }
 
   /* ================= MAP ================= */

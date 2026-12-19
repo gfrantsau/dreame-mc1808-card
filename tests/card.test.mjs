@@ -457,3 +457,49 @@ test('Control tab uses the requested labels and state-specific instruction', () 
   assert.doesNotMatch(active, /Press a direction button to activate control mode/);
   assert.doesNotMatch(active, /Exit manual mode/);
 });
+
+
+test('new shared cleaning session immediately clears old trail and suppresses stale raster path', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._trailVac = [[1, 2], [3, 4], [5, 6]];
+  card._trailSession = 'old-session';
+  card._mapKey = 'map-old';
+  card._suppressRasterPath = false;
+
+  card._syncSharedTrail({
+    attributes: {
+      movement_trail_session: 'new-session',
+      movement_trail: [],
+    },
+  });
+
+  assert.equal(card._trailSession, 'new-session');
+  assert.deepEqual(card._trailVac, []);
+  assert.equal(card._suppressRasterPath, true);
+  assert.equal(card._pendingCleanMapKey, 'map-old');
+
+  card._syncSharedTrail({
+    attributes: {
+      movement_trail_session: 'new-session',
+      movement_trail: [[10, 20], [30, 40]],
+    },
+  });
+
+  assert.deepEqual(card._trailVac, [[10, 20], [30, 40]]);
+  assert.equal(card._suppressRasterPath, true);
+});
+
+test('shared trail is authoritative even when a client has stale local points', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._trailSession = 'session-1';
+  card._trailVac = [[1, 2], [3, 4], [5, 6]];
+  card._syncSharedTrail({
+    attributes: {
+      movement_trail_session: 'session-1',
+      movement_trail: [[10, 20]],
+    },
+  });
+  assert.deepEqual(card._trailVac, [[10, 20]]);
+});
