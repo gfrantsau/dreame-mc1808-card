@@ -54,8 +54,8 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.5', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3\.1\.5';/);
+test('version is patch release 3.1.6', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3\.1\.6';/);
 });
 
 test('Zone context shows selected state and Clear instead of coordinates', () => {
@@ -172,12 +172,17 @@ test('room entity data supports both array and object forms', () => {
   assert.deepEqual(normalize(card._rooms()), [{ id: 3, name: 'Bedroom' }]);
 });
 
-test('release workflow creates tags for release branches instead of requiring a pre-existing tag', () => {
+test('release workflow publishes only from release-branch creation and does not re-trigger on tags', () => {
   const workflow = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'release.yml'), 'utf8');
-  assert.ok(workflow.includes('elif [ "$EVENT_NAME" = "push" ] && [[ "$REF_NAME" == release/v* ]]; then'));
-  assert.ok(workflow.includes('REF_NAME: ${{ github.ref_name }}'));
+
+  assert.ok(workflow.includes('create:'));
+  assert.ok(workflow.includes("github.event_name == 'create' &&"));
+  assert.ok(workflow.includes("github.event.ref_type == 'branch'"));
+  assert.ok(workflow.includes("startsWith(github.event.ref, 'release/v')"));
+  assert.ok(workflow.includes('gh release create "$TAG_NAME"'));
   assert.ok(workflow.includes('--target "$TARGET_SHA"'));
-});
+  assert.doesNotMatch(workflow, /tags:\s*\n\s*- 'v\*'/);
+});;
 
 test('configuration clamps map height and accepts the current visual-editor keys', () => {
   const { Card } = loadCardClass();
