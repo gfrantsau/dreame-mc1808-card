@@ -822,9 +822,13 @@ test('Control tab no longer renders spin controls', () => {
   assert.doesNotMatch(html, /data-hold="spin_r"/);
 });
 
-test('map no longer renders the LIVE badge', () => {
-  assert.doesNotMatch(SOURCE, /this\.t\('live'\)/);
-  assert.doesNotMatch(SOURCE, /live: 'LIVE'/);
+test('map status badges are mutually exclusive and use the correct operating state', () => {
+  assert.match(SOURCE, /const opmode = String\(this\._v\('opmode'\) \|\| ''\)\.trim\(\)\.toLowerCase\(\);/);
+  assert.match(SOURCE, /const mapping = opmode === 'fast mapping';/);
+  assert.match(SOURCE, /const cleaning = st === 'cleaning' && !mapping;/);
+  assert.match(SOURCE, /mapping \? .*this\.t\('mapping'\)/);
+  assert.match(SOURCE, /cleaning\s*\? .*this\.t\('live'\)/);
+  assert.match(SOURCE, /live: 'LIVE'/);
 });
 
 test('map color-wave effect is completely removed', () => {
