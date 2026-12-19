@@ -54,8 +54,8 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.29', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.29';/);
+test('version is patch release 3.1.30', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.30';/);
 });
 
 test('Zone context shows selected state and Clear instead of coordinates', () => {
@@ -192,18 +192,16 @@ test('live position updater retargets the robot marker without a full card rende
   assert.equal(animations, 1);
 });
 
-test('vacuum state transitions do not erase the shared trail', () => {
+test('session ownership is entirely delegated to the integration', () => {
   const { Card } = loadCardClass();
   const card = new Card();
   card._trailVac = [[1, 2], [3, 4]];
   card._trailSession = 'session-1';
-  card._trailState = 'cleaning';
 
-  // Session boundaries are owned by movement_trail_session from the integration.
-  // A transient state transition on the vacuum entity must not clear the route.
   assert.deepEqual(card._trailVac, [[1, 2], [3, 4]]);
   assert.equal(card._trailSession, 'session-1');
   assert.doesNotMatch(SOURCE, /_handleCleaningSessionTransition/);
+  assert.doesNotMatch(SOURCE, /_appendTrailPoint/);
 });
 
 test('map path detection uses the parser PATH color and ignores bright wall pixels', () => {
@@ -223,25 +221,27 @@ test('map path detection uses the parser PATH color and ignores bright wall pixe
   assert.equal(card._map.path[3 + 3 * width], 0);
 });
 
-test('live position updater records vacuum coordinates for a smooth trail', () => {
+test('live position updates animate the robot without mutating the canonical trail', () => {
   const { Card } = loadCardClass();
   const card = new Card();
   const robotg = {};
   card.shadowRoot = { getElementById: (id) => id === 'robotg' ? robotg : null };
-  card._map = { tf: { fwd: (x, y) => [x, y] }, floorBox: [0, 0, 200, 200] };
-  card._hass = { states: { 'vacuum.test': { state: 'cleaning', attributes: {} } } };
+  card._map = { tf: {}, floorBox: [0, 0, 200, 200] };
   card._vid = 'vacuum.test';
-  card._trailState = 'cleaning';
-  card._trailVac = [[10, 10]];
+  card._hass = { states: { 'vacuum.test': { state: 'cleaning', attributes: {} } } };
+  card._trailSession = 'session-1';
+  card._trailVac = [[10, 10], [20, 20]];
   card._posVac = () => [30, 30];
-  card._resolveRobot = () => ({ p: [30, 30], kind: 'live' });
+  card._resolveRobot = () => ({ p: [40, 55], kind: 'live' });
   card._posTarget = [20, 20];
   card._dispPos = [24, 24];
-  card._startPosAnim = () => {};
+  let animations = 0;
+  card._startPosAnim = () => { animations += 1; };
   card._updateMarker = () => {};
-  card._inPlan = () => true;
   card._updateLivePosition();
-  assert.deepEqual(Array.from(card._trailVac.at(-1)), [30, 30]);
+
+  assert.deepEqual(card._trailVac, [[10, 10], [20, 20]]);
+  assert.equal(animations, 1);
   assert.equal(card._posKind, 'live');
 });
 
@@ -351,7 +351,7 @@ test('shared movement trail is used so different card clients render the same ro
   assert.equal(JSON.stringify(card._trailVac), JSON.stringify([[10, 20], [30, 40], [50, 60]]));
 });
 
-test('joining an active cleaning session does not erase the shared trail during position polling', () => {
+test('shared trail survives repeated position polling', () => {
   const { Card } = loadCardClass();
   const card = new Card();
   card._map = { tf: { fwd: (x, y) => [x, y] }, floorBox: [0, 0, 200, 200] };
@@ -359,15 +359,17 @@ test('joining an active cleaning session does not erase the shared trail during 
   card._hass = { states: { 'vacuum.test': { state: 'cleaning', attributes: {} } } };
   card._trailVac = [[10, 20], [30, 40]];
   card._trailSession = 'session-1';
-  card._trailState = 'cleaning';
   card._resolveRobot = () => ({ p: [40, 50], kind: 'live' });
   card._posTarget = [30, 40];
   card._dispPos = [30, 40];
   card._startPosAnim = () => {};
   card._updateMarker = () => {};
   card.shadowRoot = { getElementById: () => ({}) };
+
   card._updateLivePosition();
-  assert.ok(card._trailVac.length >= 2);
+  card._updateLivePosition();
+
+  assert.deepEqual(card._trailVac, [[10, 20], [30, 40]]);
 });
 
 test('last robot coordinate is used when the current live position is temporarily missing', () => {
@@ -435,21 +437,51 @@ test('map color-wave effect is completely removed', () => {
   assert.doesNotMatch(SOURCE, /<div class="sheen">/);
 });
 
-test('live trail renders immediately from the session anchor before the first shared point', () => {
+test('live trail never invents a line from the charging station', () => {
   const { Card } = loadCardClass();
   const card = new Card();
   const trailg = { innerHTML: '' };
   card.shadowRoot = { getElementById: (id) => id === 'trailg' ? trailg : null };
   card._map = { tf: { fwd: (x, y) => [x, y] }, floorBox: [0, 0, 200, 200], crop: { x: 0, y: 0, w: 200, h: 200 } };
   card._trailVac = [];
-  card._trailAnchorVac = [10, 10];
   card._dispPos = [30, 30];
   card._vid = 'vacuum.test';
   card._hass = { states: { 'vacuum.test': { state: 'cleaning', attributes: {} } } };
   card._cssScale = () => 1;
   card._inPlan = () => true;
+  card._chargerVac = () => [10, 10];
+  card._updateTrailOverlay();
+  assert.equal(trailg.innerHTML, '');
+});
+
+test('canonical trail remains visible after cleaning finishes', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  const trailg = { innerHTML: '' };
+  card.shadowRoot = { getElementById: (id) => id === 'trailg' ? trailg : null };
+  card._map = { tf: { fwd: (x, y) => [x, y] }, floorBox: [0, 0, 200, 200], crop: { x: 0, y: 0, w: 200, h: 200 } };
+  card._trailVac = [[10, 10], [30, 30]];
+  card._vid = 'vacuum.test';
+  card._hass = { states: { 'vacuum.test': { state: 'docked', attributes: {} } } };
+  card._cssScale = () => 1;
+  card._inPlan = () => true;
   card._updateTrailOverlay();
   assert.match(trailg.innerHTML, /<path /);
+});
+
+test('new shared session replaces canonical trail with its empty initial state', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._trailVac = [[1, 2], [3, 4]];
+  card._trailSession = 'old-session';
+  card._syncSharedTrail({
+    attributes: {
+      movement_trail_session: 'new-session',
+      movement_trail: [],
+    },
+  });
+  assert.equal(card._trailSession, 'new-session');
+  assert.deepEqual(card._trailVac, []);
 });
 
 test('charger pixel position stays fixed while map geometry is stable', () => {
@@ -526,7 +558,6 @@ test('new shared cleaning session immediately clears old trail and suppresses st
   assert.equal(card._trailSession, 'new-session');
   assert.equal(JSON.stringify(card._trailVac), '[]');
   assert.equal(card._suppressRasterPath, true);
-  assert.equal(card._pendingCleanMapKey, 'map-old');
 
   card._syncSharedTrail({
     attributes: {
