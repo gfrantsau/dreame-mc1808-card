@@ -98,14 +98,17 @@ jobs:
           set -euo pipefail
           TARGET_SHA="$(git rev-parse HEAD)"
 
-          if gh release view "$TAG_NAME" --repo "$REPOSITORY" >/dev/null 2>&1; then
-            echo "Release $TAG_NAME already exists."
-          else
-            gh release create "$TAG_NAME" \
+          if gh release create "$TAG_NAME" \
               --repo "$REPOSITORY" \
               --target "$TARGET_SHA" \
               --title "Release $TAG_NAME" \
-              --generate-notes
+              --generate-notes; then
+            echo "Created release $TAG_NAME."
+          elif gh release view "$TAG_NAME" --repo "$REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $TAG_NAME was already created by another workflow run."
+          else
+            echo "Failed to create release $TAG_NAME and no existing release was found."
+            exit 1
           fi
 
       - name: Delete temporary release branch
@@ -119,4 +122,11 @@ jobs:
           REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
-          gh api --method DELETE "repos/$REPOSITORY/git/refs/heads/$BRANCH_NAME"
+          if gh api --method DELETE "repos/$REPOSITORY/git/refs/heads/$BRANCH_NAME"; then
+            echo "Deleted temporary release branch $BRANCH_NAME."
+          elif gh api "repos/$REPOSITORY/git/ref/heads/$BRANCH_NAME" >/dev/null 2>&1; then
+            echo "Temporary release branch $BRANCH_NAME still exists after deletion failed."
+            exit 1
+          else
+            echo "Temporary release branch $BRANCH_NAME was already deleted by another workflow run."
+          fi
