@@ -95,9 +95,11 @@ v3.1.25
 v3.1.24
 • Syncs the movement trail from the shared integration `image` entity so all devices render the same cleaning route.
 • Preserves local interpolation between shared trail updates without allowing one browser to diverge from the persisted route.
-v3.1.29
-• Renders a continuous live trail segment between the latest shared point and the interpolated robot position while the robot is moving.
-• Anchors the charging-station marker to the last stable map pixel position so small transform recalculations cannot make it jump.
+v3.1.30
+• Rebuilt trail rendering around the integration-owned session and canonical movement points.
+• The card no longer invents a trail origin at the charging station or appends browser-local movement points.
+• The canonical trail remains visible after cleaning finishes and is replaced only when the integration starts a new session.
+• Stable map geometry now keeps the previously selected coordinate transform, preventing fixed markers and trail history from jumping between frames.
 
 v3.1.28
 • Removed the map color-wave/sweep effect completely, including its CSS animation and runtime DOM element.
@@ -108,7 +110,7 @@ v3.1.27
 • Keeps stale raster PATH hidden once shared trail mode has started.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.29';
+const CARD_VERSION = '3.1.30';
 
 const HDR_H = 166;
 const TABS_H = 42;
@@ -554,11 +556,9 @@ class DreameMc1808Card extends HTMLElement {
     this._toastTimer = null; this._tick = null; this._hold = null; this._remoteActive = false;
     this._lastRefs = null;
     this._dispPos = null; this._posTarget = null; this._posAnim = null; this._posKind = 'none';
-    this._trailVac = []; this._trailState = null; this._trailSession = null; this._trailAnchorVac = null; this._suppressRasterPath = false; this._pendingCleanMapKey = null;
+    this._trailVac = []; this._trailSession = null; this._suppressRasterPath = false;
     this._lastRobotVac = null;
     this._lastChargerVac = null;
-    this._lastChargerPx = null;
-    this._chargerGeometryStable = false;
     this._ro = null; this._composeRaf = null; this._posTick = null;
   }
 
@@ -575,7 +575,7 @@ class DreameMc1808Card extends HTMLElement {
     this._ui.tab = ['clean', 'care', 'settings', 'manual'].includes(this._cfg.default_tab) ? this._cfg.default_tab : 'clean';
     this._vid = config.entity || null;
     this._resolvedAt = 0; this._cache = {}; this._lastRefs = null; this._built = false;
-    this._trailVac = []; this._trailState = null; this._trailSession = null; this._trailAnchorVac = null; this._suppressRasterPath = false; this._pendingCleanMapKey = null; this._lastRobotVac = null; this._lastChargerVac = null; this._lastChargerPx = null; this._chargerGeometryStable = false; this._dispPos = null; this._posTarget = null;
+    this._trailVac = []; this._trailSession = null; this._suppressRasterPath = false; this._lastRobotVac = null; this._lastChargerVac = null; this._dispPos = null; this._posTarget = null;
     this.style.setProperty('--map-h', `${clamp(Number(this._cfg.map_height) || DEFAULT_MAP_H, 160, 520)}px`);
     if (this._hass) this._render();
   }
@@ -1081,7 +1081,7 @@ class DreameMc1808Card extends HTMLElement {
     const attrs = img?.attributes || {};
     const shared = Array.isArray(attrs.movement_trail) ? attrs.movement_trail : null;
     const session = attrs.movement_trail_session || null;
-    if (!shared) return;
+    if (!shared || !session) return;
 
     const normalized = [];
     for (const point of shared) {
@@ -1089,22 +1089,14 @@ class DreameMc1808Card extends HTMLElement {
       if (Number.isFinite(x) && Number.isFinite(y)) normalized.push([x, y]);
     }
 
-    if (session && session !== this._trailSession) {
+    if (session !== this._trailSession) {
       this._trailSession = session;
       this._trailVac = normalized;
-      this._trailAnchorVac = normalized[0] ? [...normalized[0]] : this._chargerVac() || this._posVac();
-      this._trailState = null;
-      this._suppressRasterPath = true;
-      this._pendingCleanMapKey = this._mapKey;
-      return;
+    } else if (normalized.length > 0 || this._trailVac.length === 0) {
+      this._trailVac = normalized;
     }
-    if (session && !this._trailSession) this._trailSession = session;
-    if (session) this._suppressRasterPath = true;
 
-    // Once a shared session has accumulated points, an empty state update can be
-    // transient (state propagation/race) and must not erase the authoritative route.
-    if (normalized.length === 0 && this._trailVac.length > 0) return;
-    this._trailVac = normalized;
+    this._suppressRasterPath = true;
   }
 
   /* ================= MAP ================= */
@@ -1123,11 +1115,10 @@ class DreameMc1808Card extends HTMLElement {
       return;
     }
     const revision = img.attributes.map_fetched_at || img.last_updated || img.attributes.entity_picture;
-    const key = `${img.state}|${revision}|${(img.attributes.calibration_points || []).length}`;
+    const calibration = img.attributes.calibration_points || [];
+    const key = `${img.state}|${revision}|${JSON.stringify(calibration)}`;
     if (key !== this._mapKey) { this._mapKey = key; this._loadMap(img); }
     else if (this._map) {
-      this._map.tfCal = makeTransform(img.attributes.calibration_points) || this._map.tfCal;
-      this._chooseTransform();
       this._scheduleCompose();
       this._paintOverlay();
     }
@@ -1155,15 +1146,17 @@ class DreameMc1808Card extends HTMLElement {
       this._map.tf = this._map.tfCal;
       this._detectRooms();
       this._analyze();
-      this._chooseTransform();
       const stableGeometry = !!previousMap?.crop && !!this._map.crop
         && previousMap.w === w && previousMap.h === h
         && Math.abs(previousMap.crop.x - this._map.crop.x) <= 2
         && Math.abs(previousMap.crop.y - this._map.crop.y) <= 2
         && Math.abs(previousMap.crop.w - this._map.crop.w) <= 2
         && Math.abs(previousMap.crop.h - this._map.crop.h) <= 2;
-      this._chargerGeometryStable = stableGeometry;
-      if (!stableGeometry) this._lastChargerPx = null;
+      if (stableGeometry && previousMap?.tf) {
+        this._map.tf = previousMap.tf;
+      } else {
+        this._chooseTransform();
+      }
       if (!stableGeometry) {
         this._stopPosAnim();
         if (this._lastRobotVac && this._map?.tf) {
@@ -1665,13 +1658,11 @@ class DreameMc1808Card extends HTMLElement {
 
     const moving = this._state === 'cleaning' || this._state === 'returning';
     if (moving && this._dispPos) {
-      if (!points.length && this._trailAnchorVac) {
-        const anchor = m.tf.fwd(this._trailAnchorVac[0], this._trailAnchorVac[1]);
-        if (this._inPlan(anchor[0], anchor[1]) || this._inCrop(anchor[0], anchor[1])) points.push(anchor);
-      }
-      const last = points.at(-1);
-      if (!last || Math.hypot(this._dispPos[0] - last[0], this._dispPos[1] - last[1]) > 0.5) {
-        points.push([...this._dispPos]);
+      if (points.length) {
+        const last = points.at(-1);
+        if (Math.hypot(this._dispPos[0] - last[0], this._dispPos[1] - last[1]) > 0.5) {
+          points.push([...this._dispPos]);
+        }
       }
     }
     if (points.length < 2) {
@@ -1688,12 +1679,6 @@ class DreameMc1808Card extends HTMLElement {
   _updateLivePosition() {
     const m = this._map;
     if (!m?.tf || !this.shadowRoot?.getElementById('robotg')) return;
-    const state = this._state;
-    this._trailState = state;
-    if (!this._trailSession && (state === 'cleaning' || state === 'returning')) {
-      const vp = this._posVac();
-      if (vp) this._appendTrailPoint(vp);
-    }
     const fix = this._resolveRobot();
     if (!fix) {
       if (this._dispPos) { this._posKind = 'stale'; this._updateMarker(); }
