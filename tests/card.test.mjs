@@ -54,8 +54,8 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.45', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.45';/);
+test('version is patch release 3.1.46', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.46';/);
 });
 
 
@@ -71,22 +71,21 @@ test('movement trail uses the pre-v3.1.39 subtle visual style', () => {
 });
 
 
-test('settings expose a dedicated map regeneration action when the integration provides it', () => {
+test('settings expose refresh map but no regeneration action', () => {
   const { Card } = loadCardClass();
   const card = new Card();
   card._cfg = { language: 'en' };
   card._hass = { language: 'en' };
   card._ui = { mapBusy: false };
-  card._ents = { b_refresh_map: 'button.refresh', b_regenerate_map: 'button.regenerate' };
-  card._s = (key) => ({ state: key === 'b_refresh_map' || key === 'b_regenerate_map' ? 'unknown' : 'off' });
+  card._ents = { b_refresh_map: 'button.refresh' };
+  card._s = (key) => ({ state: key === 'b_refresh_map' ? 'unknown' : 'off' });
   card._v = () => null;
   const html = card._htmlSettings();
 
   assert.match(html, /data-a="refresh_map"/);
-  assert.match(html, /data-a="regenerate_map"/);
-  assert.match(html, /mdi:map-refresh/);
+  assert.doesNotMatch(html, /data-a="regenerate_map"/);
+  assert.doesNotMatch(html, /mdi:map-refresh/);
 });
-
 
 test('map controls use a lock and reveal plus/minus only when unlocked', () => {
   const { Card } = loadCardClass();
@@ -121,6 +120,33 @@ test('map controls use a lock and reveal plus/minus only when unlocked', () => {
   assert.match(html, /data-a="map_zoom_in"/);
   assert.match(html, /data-a="map_zoom_out"/);
   assert.doesNotMatch(html, /data-a="refresh_map"/);
+});
+
+test('active cleaning uses the dense Xiaomi raster path while completed states use canonical trail', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._trailSession = 'session-1';
+  card._trailVac = [[1, 2]];
+  card._suppressRasterPath = true;
+
+  // Access through a small state-bearing stub because _state is a getter.
+  Object.defineProperty(card, '_vs', { configurable: true, get: () => ({ state: 'cleaning' }) });
+  card._syncSharedTrail({
+    attributes: {
+      movement_trail_session: 'session-1',
+      movement_trail: [[1, 2]],
+    },
+  });
+  assert.equal(card._suppressRasterPath, false);
+
+  Object.defineProperty(card, '_vs', { configurable: true, get: () => ({ state: 'returning' }) });
+  card._syncSharedTrail({
+    attributes: {
+      movement_trail_session: 'session-1',
+      movement_trail: [[1, 2]],
+    },
+  });
+  assert.equal(card._suppressRasterPath, true);
 });
 
 test('map plus/minus controls change zoom in 0.1 steps and stay bounded', () => {
