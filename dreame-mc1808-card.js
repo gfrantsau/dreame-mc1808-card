@@ -1,5 +1,5 @@
 /*!
-Dreame MC1808 Card v3.1.10 — Lovelace card for "Dreame MC1808 Card"
+Dreame MC1808 Card v3.1.11 — Lovelace card for "Dreame MC1808 Card"
 https://github.com/gfrantsau/dreame-mc1808-card
 
 v3.0.1
@@ -57,9 +57,11 @@ v3.1.10
 • Removed wall-as-path artifacts caused by the old bright-pixel heuristic.
 • Live robot movement now interpolates continuously and extends a smooth cleaned-path trail between map refreshes.
 • Map frames are refreshed without rebuilding the DOM when the map geometry is unchanged, eliminating visual flicker.
+v3.1.11
+• Fixed the live-map animation patch syntax and extended position interpolation to 2.4 seconds so 3-second map frames blend continuously.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.10';
+const CARD_VERSION = '3.1.11';
 
 const HDR_H = 166;
 const TABS_H = 42;
@@ -1601,12 +1603,11 @@ class DreameMc1808Card extends HTMLElement {
     else if (!this._posAnim) { this._dispPos = [...next]; this._updateMarker(); }
   }
 
-  _stopPosAnim()
   _stopPosAnim() { if (this._posAnim) { cancelAnimationFrame(this._posAnim); this._posAnim = null; } }
   _startPosAnim() {
     this._stopPosAnim();
     const from = this._dispPos ? [...this._dispPos] : [...this._posTarget];
-    const to = this._posTarget, t0 = performance.now(), dur = 800;
+    const to = this._posTarget, t0 = performance.now(), dur = 2400;
     const step = (now) => {
       const k = clamp((now - t0) / dur, 0, 1), e = 1 - Math.pow(1 - k, 3);
       this._dispPos = [from[0] + (to[0] - from[0]) * e, from[1] + (to[1] - from[1]) * e];
