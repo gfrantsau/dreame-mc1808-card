@@ -54,8 +54,8 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.14', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.14';/);
+test('version is patch release 3.1.15', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.15';/);
 });
 
 test('Zone context shows selected state and Clear instead of coordinates', () => {
@@ -253,6 +253,15 @@ test('live position updater records vacuum coordinates for a smooth trail', () =
   card._updateLivePosition();
   assert.deepEqual(Array.from(card._trailVac.at(-1)), [30, 30]);
   assert.equal(card._posKind, 'live');
+});
+
+test('release workflow normalizes an optional v prefix for manual dispatch', () => {
+  const workflow = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'release.yml'), 'utf8');
+
+  assert.ok(workflow.includes('raw_version="$INPUT_VERSION"'));
+  assert.ok(workflow.includes('version="${raw_version#v}"'));
+  assert.ok(workflow.includes('tag="v$version"'));
+  assert.doesNotMatch(workflow, /version="\$INPUT_VERSION"\n\s*tag="v\$version"/);
 });
 
 test('release workflow uses release-branch creation and does not re-trigger on tags', () => {

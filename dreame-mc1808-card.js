@@ -1,5 +1,5 @@
 /*!
-Dreame MC1808 Card v3.1.14 — Lovelace card for "Dreame MC1808 Card"
+Dreame MC1808 Card v3.1.15 — Lovelace card for "Dreame MC1808 Card"
 https://github.com/gfrantsau/dreame-mc1808-card
 
 v3.0.1
@@ -67,9 +67,12 @@ v3.1.13
 v3.1.14
 • Renamed the Manual tab to Control.
 • Updated the control-mode instructions and exit action text.
+v3.1.15
+• Fixed manual Release workflow input handling so both `3.1.15` and `v3.1.15` are accepted.
+• Updated repository documentation to use the Control tab naming.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.14';
+const CARD_VERSION = '3.1.15';
 
 const HDR_H = 166;
 const TABS_H = 42;

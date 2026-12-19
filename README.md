@@ -8,7 +8,7 @@ Custom Lovelace card for Home Assistant to control the **Dreame MC1808** robot v
 ## Features / Возможности
 
 - Automatic discovery of the Dreame MC1808 vacuum and its related entities
-- 4 tabs: Cleaning / Care / Settings / Manual (Уборка / Уход / Настройки / Ручное)
+- 4 tabs: Cleaning / Care / Settings / Control (Уборка / Уход / Настройки / Управление)
 - Interactive SVG room map with robot position auto-calibration
 - Room selection and cleaning zone drawing
 - RU / EN localization
@@ -75,4 +75,4 @@ and the full test suite on pushes and pull requests.
 
 HACS will show new versions automatically when a GitHub **release** is created
 in this repository. Bump the patch version in `dreame-mc1808-card.js` and create
-a release with the tag equal to the version (e.g. `v3.1.12`).
+a release with the tag equal to the version (e.g. `v3.1.15`).
