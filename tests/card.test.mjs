@@ -172,17 +172,16 @@ test('room entity data supports both array and object forms', () => {
   assert.deepEqual(normalize(card._rooms()), [{ id: 3, name: 'Bedroom' }]);
 });
 
-test('release workflow publishes only from release-branch creation and does not re-trigger on tags', () => {
+test('release workflow uses release branch pushes and does not re-trigger on tags', () => {
   const workflow = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'release.yml'), 'utf8');
 
-  assert.ok(workflow.includes('create:'));
-  assert.ok(workflow.includes("github.event_name == 'create' &&"));
-  assert.ok(workflow.includes("github.event.ref_type == 'branch'"));
-  assert.ok(workflow.includes("startsWith(github.event.ref, 'release/v')"));
+  assert.ok(workflow.includes("branches:\n      - 'release/v*'"));
+  assert.ok(workflow.includes("github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/v')"));
   assert.ok(workflow.includes('gh release create "$TAG_NAME"'));
   assert.ok(workflow.includes('--target "$TARGET_SHA"'));
   assert.doesNotMatch(workflow, /tags:\s*\n\s*- 'v\*'/);
-});;
+  assert.doesNotMatch(workflow, /github\.event_name == 'create'/);
+});;;
 
 test('configuration clamps map height and accepts the current visual-editor keys', () => {
   const { Card } = loadCardClass();
