@@ -1748,11 +1748,11 @@ class DreameMc1808Card extends HTMLElement {
     this._trailPendingTargetIndex = -1;
   }
 
-  _startPosAnim() {
+  _startPosAnim(targetTrailIndex = this._trailPendingTargetIndex) {
     this._stopPosAnim();
+    this._trailPendingTargetIndex = targetTrailIndex;
     const from = this._dispPos ? [...this._dispPos] : [...this._posTarget];
     const to = this._posTarget, t0 = performance.now(), dur = 2400;
-    const targetTrailIndex = this._trailPendingTargetIndex;
     const step = (now) => {
       const k = clamp((now - t0) / dur, 0, 1), e = 1 - Math.pow(1 - k, 3);
       this._dispPos = [from[0] + (to[0] - from[0]) * e, from[1] + (to[1] - from[1]) * e];
@@ -1761,8 +1761,8 @@ class DreameMc1808Card extends HTMLElement {
       else {
         this._posAnim = null;
         this._dispPos = [...to];
-        if (this._state === 'cleaning' && targetTrailIndex >= 0) {
-          this._commitReachedTrailPoint(targetTrailIndex);
+        if (this._state === 'cleaning' && this._trailPendingTargetIndex >= 0) {
+          this._commitReachedTrailPoint(this._trailPendingTargetIndex);
         } else {
           this._trailPendingTargetIndex = -1;
         }
