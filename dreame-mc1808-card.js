@@ -552,6 +552,7 @@ ha-icon{--mdc-icon-size:20px;display:inline-flex}
 .li .txt{flex:1;min-width:0}
 .li .txt b{display:block;font-weight:600;font-size:14px}
 .li .txt small{display:block;font-size:11.5px;color:var(--ink2);margin-top:2px}
+.icon-actions{flex:none;display:flex;align-items:center;gap:6px}
 .tg{position:relative;flex:none;width:46px;height:27px;border-radius:14px;background:color-mix(in srgb,var(--ink) 22%,transparent);transition:background .2s}
 .tg::after{content:'';position:absolute;top:3px;left:3px;width:21px;height:21px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35);transition:transform .2s}
 .tg.on{background:var(--acc)} .tg.on::after{transform:translateX(19px)}
