@@ -54,8 +54,8 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.48', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.48';/);
+test('version is patch release 3.1.49', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.49';/);
 });
 
 test('card renders Xiaomi raster-path without a canonical movement trail', () => {
@@ -135,13 +135,22 @@ test('map controls use a lock and reveal plus/minus only when unlocked', () => {
   card._ents = {};
   card._map = { crop: { x: 0, y: 0, w: 100, h: 100 } };
   const maparea = { innerHTML: '' };
+  const viewport = {
+    classList: { toggle() {}, add() {}, remove() {} },
+    addEventListener() {},
+    scrollLeft: 0,
+    scrollTop: 0,
+  };
   const mapwrap = {
     style: {},
     getBoundingClientRect: () => ({ width: 100, height: 100 }),
     addEventListener() {},
   };
   card.shadowRoot = {
-    getElementById: (id) => id === 'maparea' ? maparea : id === 'mapwrap' ? mapwrap : null,
+    getElementById: (id) => id === 'maparea' ? maparea
+      : id === 'mapviewport' ? viewport
+      : id === 'mapwrap' ? mapwrap
+      : null,
   };
   card._fitMapWrap = () => {};
   card._scheduleCompose = () => {};
