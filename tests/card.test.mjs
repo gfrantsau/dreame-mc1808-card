@@ -54,8 +54,8 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.20', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.20';/);
+test('version is patch release 3.1.21', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.21';/);
 });
 
 test('Zone context shows selected state and Clear instead of coordinates', () => {
@@ -314,6 +314,15 @@ test('Fast Control scales velocity but keeps rotation within the service limit',
   assert.equal(calls[0].name, 'remote_control_start');
   assert.equal(calls[0].data.speed, 87);
   assert.equal(calls[0].data.angle, -120);
+});
+
+test('map redraw restores the existing movement trail before resolving the robot', () => {
+  const marker = SOURCE.indexOf('svg.innerHTML = out;');
+  const trail = SOURCE.indexOf('    this._updateTrailOverlay();', marker);
+  const resolve = SOURCE.indexOf('    const fix = this._resolveRobot();', marker);
+  assert.ok(marker >= 0, 'map overlay must rebuild the SVG');
+  assert.ok(trail > marker, 'trail must be restored after the SVG is rebuilt');
+  assert.ok(trail < resolve, 'trail restoration must not depend on a current robot position fix');
 });
 
 test('robot marker pulse is always rendered', () => {
