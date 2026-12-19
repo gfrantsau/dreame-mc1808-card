@@ -54,8 +54,8 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.16', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.16';/);
+test('version is patch release 3.1.17', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.17';/);
 });
 
 test('Zone context shows selected state and Clear instead of coordinates', () => {
@@ -302,6 +302,26 @@ test('Spin controls stay within the MC1808 remote rotation range', () => {
   const source = Card.toString();
   assert.match(SOURCE, /spin_l: \{ velocity: 0, rotation: -120 \}/);
   assert.match(SOURCE, /spin_r: \{ velocity: 0, rotation: 120 \}/);
+});
+
+test('Control tab no longer renders spin controls', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._cfg = { language: 'en' };
+  card._hass = { language: 'en' };
+  card._ui = { speed: 'normal' };
+  card._remoteActive = false;
+
+  const html = card._htmlManual();
+  assert.doesNotMatch(html, /Spin left/);
+  assert.doesNotMatch(html, /Spin right/);
+  assert.doesNotMatch(html, /data-hold="spin_l"/);
+  assert.doesNotMatch(html, /data-hold="spin_r"/);
+});
+
+test('map no longer renders the LIVE badge', () => {
+  assert.doesNotMatch(SOURCE, /this\.t\('live'\)/);
+  assert.doesNotMatch(SOURCE, /live: 'LIVE'/);
 });
 
 test('Control tab uses the requested labels and state-specific instruction', () => {

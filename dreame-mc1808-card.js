@@ -1,5 +1,5 @@
 /*!
-Dreame MC1808 Card v3.1.16 — Lovelace card for "Dreame MC1808 Card"
+Dreame MC1808 Card v3.1.17 — Lovelace card for "Dreame MC1808 Card"
 https://github.com/gfrantsau/dreame-mc1808-card
 
 v3.0.1
@@ -72,9 +72,12 @@ v3.1.15
 • Updated repository documentation to use the Control tab naming.
 v3.1.16
 • Fixed Spin left/right remote-control commands to stay within the MC1808 service rotation range of -120…120 degrees.
+v3.1.17
+• Removed Spin left and Spin right controls from the Control tab.
+• Removed the LIVE badge from the map while keeping the Mapping badge for initial map discovery.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.16';
+const CARD_VERSION = '3.1.17';
 
 const HDR_H = 166;
 const TABS_H = 42;
@@ -157,8 +160,6 @@ const MANUAL_BASE = {
   back: { velocity: -200, rotation: 0 },
   left: { velocity: 60, rotation: -120 },
   right: { velocity: 60, rotation: 120 },
-  spin_l: { velocity: 0, rotation: -120 },
-  spin_r: { velocity: 0, rotation: 120 },
 };
 const SPEEDS = [['slow', 0.55], ['normal', 1], ['fast', 1.45]];
 
@@ -181,7 +182,7 @@ const I18N = {
     all: 'Все', clear: 'Сбросить', room: 'Комната',
     no_map: 'Карта ещё не получена', no_map_sub: 'Обычно около минуты после запуска',
     map_updated: 'Карта', map_updated_line: 'Карта обновлена', refresh_map: 'Обновить карту', ago: 'назад', just_now: 'только что',
-    live: 'LIVE', mapping: 'Картирование', min: 'мин', hr: 'ч', m2: 'м²',
+    mapping: 'Картирование', min: 'мин', hr: 'ч', m2: 'м²',
     time: 'Время', area: 'Площадь', progress: 'Прогресс',
     now_run: 'Текущая уборка', last_run: 'Последняя уборка', on_dock: 'На базе',
     pos_live: 'позиция по карте', pos_dock: 'на базе', pos_stale: 'позиция уточняется',
@@ -197,7 +198,6 @@ const I18N = {
     manual_hint_active: 'Нажмите и удерживайте кнопку направления, чтобы двигать робота',
     manual_active: 'Режим управления активен', manual_exit: 'Выйти из режима управления',
     speed: 'Скорость', spd_slow: 'Медленно', spd_normal: 'Обычно', spd_fast: 'Быстро',
-    spin_l: 'Разворот влево', spin_r: 'Разворот вправо',
     fault: 'Неисправность', warning: 'Предупреждение',
     started: 'Команда отправлена', need_rooms: 'Выберите хотя бы одну комнату', need_zone: 'Сначала нарисуйте зону',
     need_map: 'Для выбора комнат и зон нужна карта',
@@ -242,7 +242,7 @@ const I18N = {
     all: 'All', clear: 'Clear', room: 'Room',
     no_map: 'Map not received yet', no_map_sub: 'Usually about a minute after startup',
     map_updated: 'Map', map_updated_line: 'Map updated', refresh_map: 'Refresh map', ago: 'ago', just_now: 'just now',
-    live: 'LIVE', mapping: 'Mapping', min: 'min', hr: 'h', m2: 'm²',
+    mapping: 'Mapping', min: 'min', hr: 'h', m2: 'm²',
     time: 'Time', area: 'Area', progress: 'Progress',
     now_run: 'Current run', last_run: 'Last run', on_dock: 'On dock',
     pos_live: 'map fix', pos_dock: 'on dock', pos_stale: 'refining position',
@@ -258,7 +258,6 @@ const I18N = {
     manual_hint_active: 'Press and hold a direction button to move the robot',
     manual_active: 'Control mode active', manual_exit: 'Exit control mode',
     speed: 'Speed', spd_slow: 'Slow', spd_normal: 'Normal', spd_fast: 'Fast',
-    spin_l: 'Spin left', spin_r: 'Spin right',
     fault: 'Fault', warning: 'Warning',
     started: 'Command sent', need_rooms: 'Select at least one room', need_zone: 'Draw a zone first',
     need_map: 'Room and zone selection needs the map',
@@ -505,8 +504,6 @@ ha-icon{--mdc-icon-size:20px;display:inline-flex}
 .pad button ha-icon{--mdc-icon-size:30px}
 .pad button.down,.pad button:active{background:var(--acc);color:#fff}
 .pad .c{background:transparent;box-shadow:none;pointer-events:none;display:grid;place-items:center;color:var(--ink2)}
-.spinrow{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
-.spinrow .btn{height:42px}
 .toast{position:absolute;left:50%;bottom:14px;transform:translate(-50%,20px);opacity:0;pointer-events:none;z-index:20;max-width:88%;
   padding:9px 16px;border-radius:22px;font-size:13px;font-weight:600;background:var(--ink);color:var(--surf);box-shadow:0 8px 24px rgba(0,0,0,.35);transition:all .25s}
 .toast.show{opacity:1;transform:translate(-50%,0)}
@@ -1057,10 +1054,6 @@ class DreameMc1808Card extends HTMLElement {
           ${b('left', 'mdi:chevron-left', 'left')}<span class="c"><ha-icon icon="mdi:robot-vacuum" style="--mdc-icon-size:26px"></ha-icon></span>${b('right', 'mdi:chevron-right', 'right')}
           <span class="c"></span>${b('back', 'mdi:chevron-down', 'back')}<span class="c"></span>
         </div>
-        <div class="spinrow">
-          <button class="btn" data-hold="spin_l"><ha-icon icon="mdi:rotate-left"></ha-icon>${esc(this.t('spin_l'))}</button>
-          <button class="btn" data-hold="spin_r"><ha-icon icon="mdi:rotate-right"></ha-icon>${esc(this.t('spin_r'))}</button>
-        </div>
       </div>
       <div class="block"><div style="height:46px"><button class="btn" data-a="manual_exit" ${this._remoteActive ? '' : 'disabled'}><ha-icon icon="mdi:exit-to-app"></ha-icon>${this.t('manual_exit')}</button></div></div>`;
   }
@@ -1454,7 +1447,7 @@ class DreameMc1808Card extends HTMLElement {
     const st = this._state;
     const moving = st === 'cleaning' || st === 'returning';
     const mapping = moving && this._rooms().length === 0;
-    const badge = moving ? `<span class="badge ${mapping ? 'map' : ''}"><i></i>${mapping ? this.t('mapping') : this.t('live')}</span>` : '';
+    const badge = mapping ? `<span class="badge map"><i></i>${this.t('mapping')}</span>` : '';
     const sheen = st === 'cleaning' ? '<div class="sheen"></div>' : '';
     const c = m.crop;
     this._cache.maparea = null;
