@@ -360,6 +360,21 @@ test('movement trail remains immutable when the robot moves or turns back', () =
   assert.match(trailg.innerHTML, /M 0\.00 0\.00 L 100\.00 0\.00 L 100\.00 50\.00 L 50\.00 50\.00/);
 });
 
+test('initial current position acknowledges the already reached trail point', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  const robotg = {};
+  card.shadowRoot = { getElementById: (id) => id === 'robotg' ? robotg : null };
+  card._map = { tf: { fwd: (x, y) => [x, y] }, floorBox: [-100, -100, 300, 300] };
+  card._trailVac = [[0, 0], [100, 0]];
+  card._trailVisibleCount = 1;
+  card._resolveRobot = () => ({ p: [100, 0], vac: [100, 0], kind: 'live' });
+  card._updateMarker = () => {};
+  card._updateLivePosition();
+
+  assert.equal(card._trailVisibleCount, 2);
+});
+
 test('movement trail waits for the received target coordinate to be reached', () => {
   const { Card } = loadCardClass();
   const card = new Card();
