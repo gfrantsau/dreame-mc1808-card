@@ -1106,7 +1106,7 @@ class DreameMc1808Card extends HTMLElement {
       this._trailVac = normalized;
       this._trailVisibleCount = 0;
       this._trailPendingTargetIndex = -1;
-    } else {
+    } else if (normalized.length > 0 || this._trailVac.length === 0) {
       this._trailVac = normalized;
       this._trailVisibleCount = Math.min(this._trailVisibleCount, normalized.length);
       if (
