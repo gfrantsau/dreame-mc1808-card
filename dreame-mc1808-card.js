@@ -1,7 +1,10 @@
 /*!
-Dreame MC1808 Card v3.1.45 — Lovelace card for "Dreame MC1808 Card"
+Dreame MC1808 Card v3.1.46 — Lovelace card for "Dreame MC1808 Card"
 https://github.com/gfrantsau/dreame-mc1808-card
 
+v3.1.46
+• Removed the Regenerate map action from the card; map regeneration remains available from the integration button.
+• Restored the Xiaomi raster cleaning path as a live density layer during active cleaning while keeping the canonical saved trail authoritative after cleaning.
 v3.1.45
 • Moved the Mapping status badge to the upper-left corner of the map.
 • Restored the Live status badge in the same location for active cleaning/returning states.
@@ -144,7 +147,7 @@ v3.1.27
 • Keeps stale raster PATH hidden once shared trail mode has started.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.45';
+const CARD_VERSION = '3.1.46';
 
 const HDR_H = 166;
 const TABS_H = 42;
@@ -209,7 +212,6 @@ const ENT = {
   dnd_start: ['time', 'DND start time'],
   dnd_stop: ['time', 'DND stop time'],
   b_refresh_map: ['button', 'Refresh map'],
-  b_regenerate_map: ['button', 'Regenerate map'],
   b_sound: ['button', 'Play test sound'],
   b_reset_main: ['button', 'Reset main brush'],
   b_reset_side: ['button', 'Reset side brush'],
@@ -253,7 +255,7 @@ const I18N = {
     all: 'Все', clear: 'Сбросить', room: 'Комната',
     no_map: 'Карта ещё не получена', no_map_sub: 'Обычно около минуты после запуска',
     map_updated: 'Карта', map_updated_line: 'Карта обновлена', refresh_map: 'Обновить карту', ago: 'назад', just_now: 'только что',
-    live: 'LIVE', mapping: 'Картирование', regenerate_map: 'Регенерировать карту', min: 'мин', hr: 'ч', m2: 'м²',
+    live: 'LIVE', mapping: 'Картирование', min: 'мин', hr: 'ч', m2: 'м²',
     time: 'Время', area: 'Площадь', progress: 'Прогресс',
     now_run: 'Текущая уборка', last_run: 'Последняя уборка', on_dock: 'На базе',
     pos_live: 'позиция по карте', pos_dock: 'на базе', pos_stale: 'позиция уточняется',
@@ -313,7 +315,7 @@ const I18N = {
     all: 'All', clear: 'Clear', room: 'Room',
     no_map: 'Map not received yet', no_map_sub: 'Usually about a minute after startup',
     map_updated: 'Map', map_updated_line: 'Map updated', refresh_map: 'Refresh map', ago: 'ago', just_now: 'just now',
-    live: 'LIVE', mapping: 'Mapping', regenerate_map: 'Regenerate map', min: 'min', hr: 'h', m2: 'm²',
+    live: 'LIVE', mapping: 'Mapping', min: 'min', hr: 'h', m2: 'm²',
     time: 'Time', area: 'Area', progress: 'Progress',
     now_run: 'Current run', last_run: 'Last run', on_dock: 'On dock',
     pos_live: 'map fix', pos_dock: 'on dock', pos_stale: 'refining position',
@@ -1063,7 +1065,6 @@ class DreameMc1808Card extends HTMLElement {
     const sm = this._s('save_map');
     const upd = this._v('map_updated');
     const canRefresh = !!this._ents.b_refresh_map && this._s('b_refresh_map')?.state !== 'unavailable' && !this._ui.mapBusy;
-    const canRegenerate = !!this._ents.b_regenerate_map && this._s('b_regenerate_map')?.state !== 'unavailable';
     const card = (icon, title, hint, right, extra = '') => `<div class="card">
       <div class="li"><div class="ico"><ha-icon icon="${icon}"></ha-icon></div>
         <div class="txt"><b>${esc(title)}</b><small>${esc(hint)}</small></div>${right}</div>${extra}</div>`;
@@ -1092,7 +1093,6 @@ class DreameMc1808Card extends HTMLElement {
         <div class="txt"><b>${esc(this.t('map_diag'))}</b><small>${esc(this.t('refresh_map'))}</small></div>
         <div class="icon-actions">
           <button class="iconbtn ${this._ui.mapBusy ? 'spin' : ''}" style="color:var(--acc);background:color-mix(in srgb,var(--acc) 14%,transparent)" data-a="refresh_map" ${canRefresh ? '' : 'disabled'} title="${esc(this.t('refresh_map'))}"><ha-icon icon="mdi:refresh"></ha-icon></button>
-          <button class="iconbtn" style="color:var(--acc);background:color-mix(in srgb,var(--acc) 14%,transparent)" data-a="regenerate_map" ${canRegenerate ? '' : 'disabled'} title="${esc(this.t('regenerate_map'))}"><ha-icon icon="mdi:map-refresh"></ha-icon></button>
         </div></div>
       <div style="margin-top:10px">
         <div class="kv"><span>${this.t('last_updated')}</span><b>${upd ? esc(this._ago(upd)) : '—'}</b></div>
@@ -1163,7 +1163,11 @@ class DreameMc1808Card extends HTMLElement {
       }
     }
 
-    this._suppressRasterPath = true;
+    // During active cleaning, the Xiaomi map frame itself carries the dense
+    // cleaning raster. Use it as the live visual layer while keeping the
+    // integration-owned trail authoritative for saved/completed sessions.
+    const liveRaster = this._state === 'cleaning' && this._trailVac.length > 0;
+    this._suppressRasterPath = !liveRaster;
   }
 
   _trailTargetIndexForFix(fix) {
@@ -2044,7 +2048,6 @@ class DreameMc1808Card extends HTMLElement {
         this._paintOverlay();
         break;
       case 'refresh_map': this._refreshMap(); break;
-      case 'regenerate_map': this._regenerateMap(); break;
       case 'reset':
         if (ui.armed === v) { ui.armed = null; this._f(this._press(v)); this._toast(this.t('started')); }
         else { ui.armed = v; clearTimeout(this._armT); this._armT = setTimeout(() => { ui.armed = null; this._render(); }, 3500); }
@@ -2088,14 +2091,6 @@ class DreameMc1808Card extends HTMLElement {
     setTimeout(() => { this._ui.mapBusy = false; this._render(); this._refreshMapFoot(); }, 9000);
   }
 
-  async _regenerateMap() {
-    if (!this._ents.b_regenerate_map) return;
-    try {
-      await this._press('b_regenerate_map');
-      this._toast(this.t('started'));
-      this._render();
-    } catch (e) {}
-  }
   async _start() {
     const ui = this._ui, fan = this._fanIdx(), water = this._waterIdx() + 1;
     try {
