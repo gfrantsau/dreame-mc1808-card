@@ -1,7 +1,9 @@
 /*!
-Dreame MC1808 Card v3.1.33 — Lovelace card for "Dreame MC1808 Card"
+Dreame MC1808 Card v3.1.34 — Lovelace card for "Dreame MC1808 Card"
 https://github.com/gfrantsau/dreame-mc1808-card
 
+v3.1.34
+• Movement trail is now an immutable chronological history from the integration's canonical movement points. It is never clipped against the current robot position and no longer uses curve smoothing that can cut corners at turns.
 v3.0.1
 • Robot position fixed: the vacuum→pixel transform is re-fitted from the room
   colour regions actually found in the raster (self-calibration), scored against
@@ -1626,102 +1628,9 @@ class DreameMc1808Card extends HTMLElement {
   }
 
 
-  _smoothSvgPath(points) {
+  _trailPath(points) {
     if (points.length < 2) return '';
-    let d = `M ${points[0][0].toFixed(2)} ${points[0][1].toFixed(2)}`;
-    for (let i = 1; i < points.length - 1; i++) {
-      const midX = (points[i][0] + points[i + 1][0]) / 2;
-      const midY = (points[i][1] + points[i + 1][1]) / 2;
-      d += ` Q ${points[i][0].toFixed(2)} ${points[i][1].toFixed(2)} ${midX.toFixed(2)} ${midY.toFixed(2)}`;
-    }
-    const last = points[points.length - 1];
-    d += ` Q ${last[0].toFixed(2)} ${last[1].toFixed(2)} ${last[0].toFixed(2)} ${last[1].toFixed(2)}`;
-    return d;
-  }
-
-  _trailBehindRobot(points) {
-    if (
-      this._state !== 'cleaning'
-      || this._posKind !== 'live'
-      || !this._dispPos
-      || points.length < 2
-    ) {
-      return points;
-    }
-
-    const robot = this._dispPos;
-    const latest = points.at(-1);
-    if (Math.hypot(robot[0] - latest[0], robot[1] - latest[1]) <= 2) {
-      return points;
-    }
-
-    const lag = 8 / this._cssScale();
-    let best = null;
-    let travelled = 0;
-
-    for (let i = 1; i < points.length; i++) {
-      const a = points[i - 1];
-      const b = points[i];
-      const dx = b[0] - a[0];
-      const dy = b[1] - a[1];
-      const len = Math.hypot(dx, dy);
-
-      if (len <= 0.001) continue;
-
-      const t = clamp(
-        ((robot[0] - a[0]) * dx + (robot[1] - a[1]) * dy) / (len * len),
-        0,
-        1,
-      );
-      const px = a[0] + dx * t;
-      const py = a[1] + dy * t;
-      const distance = Math.hypot(robot[0] - px, robot[1] - py);
-
-      if (!best || distance < best.distance) {
-        best = { segment: i, t, distance, travelled };
-      }
-
-      travelled += len;
-    }
-
-    if (!best) return points;
-
-    const a = points[best.segment - 1];
-    const b = points[best.segment];
-    const dx = b[0] - a[0];
-    const dy = b[1] - a[1];
-    const len = Math.hypot(dx, dy);
-    const target = Math.max(0, best.travelled + best.t * len - lag);
-
-    const clipped = [points[0]];
-    let accumulated = 0;
-
-    for (let i = 1; i < points.length; i++) {
-      const from = points[i - 1];
-      const to = points[i];
-      const sx = to[0] - from[0];
-      const sy = to[1] - from[1];
-      const segmentLength = Math.hypot(sx, sy);
-
-      if (segmentLength <= 0.001) continue;
-
-      if (accumulated + segmentLength >= target) {
-        const t = clamp((target - accumulated) / segmentLength, 0, 1);
-        const end = [
-          from[0] + sx * t,
-          from[1] + sy * t,
-        ];
-        if (Math.hypot(end[0] - clipped.at(-1)[0], end[1] - clipped.at(-1)[1]) > 0.25) {
-          clipped.push(end);
-        }
-        break;
-      }
-
-      clipped.push([...to]);
-      accumulated += segmentLength;
-    }
-
-    return clipped;
+    return `M ${points.map(([x, y]) => `${x.toFixed(2)} ${y.toFixed(2)}`).join(' L ')}`;
   }
 
   _updateTrailOverlay() {
@@ -1735,13 +1644,13 @@ class DreameMc1808Card extends HTMLElement {
       if (this._inPlan(p[0], p[1])) canonical.push(p);
     }
 
-    const points = this._trailBehindRobot(canonical);
+    const points = canonical;
     if (points.length < 2) {
       g.innerHTML = '';
       return;
     }
 
-    const d = this._smoothSvgPath(points);
+    const d = this._trailPath(points);
     const s = this._cssScale();
     const band = 8 / s;
     const core = 2.3 / s;
