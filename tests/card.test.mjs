@@ -54,8 +54,86 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.36', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.36';/);
+test('version is patch release 3.1.37', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.37';/);
+});
+
+
+test('map controls use a lock and reveal plus/minus only when unlocked', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._cfg = { language: 'en' };
+  card._hass = { language: 'en' };
+  card._ui = { mapToolsOpen: false, mapZoom: 1 };
+  card._ents = {};
+  card._map = { crop: { x: 0, y: 0, w: 100, h: 100 } };
+  card.shadowRoot = {
+    getElementById: (id) => {
+      if (id === 'maparea') return { innerHTML: '' };
+      if (id === 'mapwrap') return { style: {}, getBoundingClientRect: () => ({ width: 100, height: 100 }) };
+      return null;
+    },
+  };
+  card._fitMapWrap = () => {};
+  card._scheduleCompose = () => {};
+  card._paintOverlay = () => {};
+  card._buildMapDom();
+  let html = card.shadowRoot.getElementById('maparea').innerHTML;
+  assert.match(html, /mdi:lock/);
+  assert.doesNotMatch(html, /data-a="map_zoom_in"/);
+  assert.doesNotMatch(html, /data-a="map_zoom_out"/);
+
+  card._ui.mapToolsOpen = true;
+  card._buildMapDom();
+  html = card.shadowRoot.getElementById('maparea').innerHTML;
+  assert.match(html, /mdi:lock-open-variant/);
+  assert.match(html, /data-a="map_zoom_in"/);
+  assert.match(html, /data-a="map_zoom_out"/);
+  assert.doesNotMatch(html, /data-a="refresh_map"/);
+});
+
+test('map plus/minus controls change zoom in 0.1 steps and stay bounded', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._ui = { mapToolsOpen: true, mapZoom: 1 };
+  card._fitMapWrap = () => {};
+  card._paintOverlay = () => {};
+
+  card._onClick({ target: { closest: () => ({ tagName: 'BUTTON', dataset: { a: 'map_zoom_in' } }) } });
+  assert.equal(card._ui.mapZoom, 1.1);
+  card._onClick({ target: { closest: () => ({ tagName: 'BUTTON', dataset: { a: 'map_zoom_out' } }) } });
+  assert.equal(card._ui.mapZoom, 1);
+
+  card._ui.mapZoom = 2.5;
+  card._onClick({ target: { closest: () => ({ tagName: 'BUTTON', dataset: { a: 'map_zoom_in' } }) } });
+  assert.equal(card._ui.mapZoom, 2.5);
+  card._ui.mapZoom = 0.7;
+  card._onClick({ target: { closest: () => ({ tagName: 'BUTTON', dataset: { a: 'map_zoom_out' } }) } });
+  assert.equal(card._ui.mapZoom, 0.7);
+});
+
+test('map zoom keeps the map centered while changing its rendered size', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  const area = { clientWidth: 400, clientHeight: 300 };
+  const wrap = { style: {} };
+  card.shadowRoot = { getElementById: (id) => id === 'maparea' ? area : id === 'mapwrap' ? wrap : null };
+  card._map = { crop: { x: 0, y: 0, w: 100, h: 50 } };
+  card._ui = { mapZoom: 1 };
+  card._scheduleCompose = () => {};
+
+  card._fitMapWrap();
+  assert.equal(wrap.style.width, '280px');
+  assert.equal(wrap.style.height, '140px');
+  assert.equal(wrap.style.left, '60px');
+  assert.equal(wrap.style.top, '80px');
+
+  card._ui.mapZoom = 2;
+  card._fitMapWrap();
+  assert.equal(wrap.style.width, '560px');
+  assert.equal(wrap.style.height, '280px');
+  assert.equal(wrap.style.left, '-80px');
+  assert.equal(wrap.style.top, '10px');
 });
 
 test('Zone context shows selected state and Clear instead of coordinates', () => {
