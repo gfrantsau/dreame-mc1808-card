@@ -174,8 +174,9 @@ test('room entity data supports both array and object forms', () => {
 
 test('release workflow creates tags for release branches instead of requiring a pre-existing tag', () => {
   const workflow = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'release.yml'), 'utf8');
-  assert.match(workflow, /\[ "\\$EVENT_NAME" = "push" \] && \\[[^\n]*\\$REF_NAME == release\/v\*/);
-  assert.match(workflow, /gh release create "\\$TAG_NAME"[\\s\\S]*--target "\\$TARGET_SHA"/);
+  assert.ok(workflow.includes('elif [ "$EVENT_NAME" = "push" ] && [[ "$REF_NAME" == release/v* ]]; then'));
+  assert.ok(workflow.includes('REF_NAME: ${{ github.ref_name }}'));
+  assert.ok(workflow.includes('--target "$TARGET_SHA"'));
 });
 
 test('configuration clamps map height and accepts the current visual-editor keys', () => {

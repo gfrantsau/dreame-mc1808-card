@@ -92,6 +92,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
           TAG_NAME: ${{ steps.version.outputs.tag }}
           REPOSITORY: ${{ github.repository }}
           TARGET_SHA: ${{ github.sha }}

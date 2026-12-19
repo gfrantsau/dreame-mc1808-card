@@ -39,9 +39,12 @@ v3.1.2
 v3.1.3
 • Added Node.js smoke tests for card syntax and core Clean/Care/Settings/Manual rendering paths.
 • Corrected the card documentation URL and synchronized configuration examples with the current visual editor.
+v3.1.4
+• Hardened the automated test suite against Node.js VM cross-realm objects.
+• Fixed release automation so release branches create and publish their tag correctly.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.3';
+const CARD_VERSION = '3.1.4';
 
 const HDR_H = 166;
 const TABS_H = 42;
