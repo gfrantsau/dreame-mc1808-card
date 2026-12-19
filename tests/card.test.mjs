@@ -822,7 +822,7 @@ test('map gesture controller pans only when zoomed and keeps interaction state c
   card._map = { crop: {} };
   card._updateMapViewportInteraction();
   assert.ok(classes.has('zoomed'));
-  assert.doesNotHave(classes, 'draw');
+  assert.equal(classes.has('draw'), false);
 
   card._mapGestureStart({ currentTarget: viewport, pointerId: 7, pointerType: 'mouse', button: 0, clientX: 100, clientY: 100, preventDefault() {} });
   card._mapGestureMove({ currentTarget: viewport, pointerId: 7, clientX: 70, clientY: 65, preventDefault() {} });
@@ -895,7 +895,7 @@ test('zone drawing is owned by the viewport gesture controller and survives zoom
   assert.equal(card._ui.zone.drawing, true);
   card._mapGestureMove({ currentTarget: viewport, pointerId: 3, clientX: 90, clientY: 120, preventDefault() {} });
   card._mapGestureEnd({ currentTarget: viewport, pointerId: 3 });
-  assert.deepEqual(card._ui.zone.vac, [200, 300, 900, 1200]);
+  assert.deepEqual(Array.from(card._ui.zone.vac), [200, 300, 900, 1200]);
   assert.equal(card._ui.zone.drawing, false);
 });
 

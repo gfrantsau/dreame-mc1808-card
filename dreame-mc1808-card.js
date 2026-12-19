@@ -1776,6 +1776,49 @@ class DreameMc1808Card extends HTMLElement {
     }
   }
 
+  _fitMapWrap() {
+    const area = this.shadowRoot.getElementById('maparea');
+    const viewport = this.shadowRoot.getElementById('mapviewport');
+    const stage = this.shadowRoot.getElementById('mapstage');
+    const wrap = this.shadowRoot.getElementById('mapwrap');
+    const mm = this._map;
+    if (!area || !viewport || !stage || !wrap || !mm?.crop) return;
+    const aw = viewport.clientWidth - 20, ah = viewport.clientHeight - 20;
+    if (aw <= 0 || ah <= 0) return;
+    const scale = Math.min(aw / mm.crop.w, ah / mm.crop.h);
+    const zoom = clamp(Number(this._ui.mapZoom) || 1, MAP_ZOOM_MIN, MAP_ZOOM_MAX);
+    const w = Math.max(8, mm.crop.w * scale * zoom);
+    const h = Math.max(8, mm.crop.h * scale * zoom);
+    const sw = Math.max(viewport.clientWidth, w + 20);
+    const sh = Math.max(viewport.clientHeight, h + 20);
+    stage.style.width = `${sw}px`;
+    stage.style.height = `${sh}px`;
+    wrap.style.width = `${w}px`;
+    wrap.style.height = `${h}px`;
+    wrap.style.left = `${(sw - w) / 2}px`;
+    wrap.style.top = `${(sh - h) / 2}px`;
+    this._scheduleCompose();
+  }
+
+  _centerMapViewport() {
+    const viewport = this.shadowRoot.getElementById('mapviewport');
+    const stage = this.shadowRoot.getElementById('mapstage');
+    if (!viewport || !stage) return;
+    viewport.scrollLeft = Math.max(0, (stage.scrollWidth - viewport.clientWidth) / 2);
+    viewport.scrollTop = Math.max(0, (stage.scrollHeight - viewport.clientHeight) / 2);
+  }
+
+  _changeMapZoom(delta) {
+    const current = clamp(Number(this._ui.mapZoom) || 1, MAP_ZOOM_MIN, MAP_ZOOM_MAX);
+    const next = clamp(Math.round((current + delta) * 10) / 10, MAP_ZOOM_MIN, MAP_ZOOM_MAX);
+    if (next === current) return;
+    this._ui.mapZoom = next;
+    this._updateMapViewportInteraction();
+    this._fitMapWrap();
+    this._centerMapViewport();
+    this._paintOverlay();
+  }
+
   _cssScale() {
     const wrap = this.shadowRoot.getElementById('mapwrap');
     if (!wrap || !this._map?.crop) return 1;
