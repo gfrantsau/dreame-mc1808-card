@@ -1,5 +1,5 @@
 /*!
-Dreame MC1808 Card v3.1.17 — Lovelace card for "Dreame MC1808 Card"
+Dreame MC1808 Card v3.1.18 — Lovelace card for "Dreame MC1808 Card"
 https://github.com/gfrantsau/dreame-mc1808-card
 
 v3.0.1
@@ -75,9 +75,11 @@ v3.1.16
 v3.1.17
 • Removed Spin left and Spin right controls from the Control tab.
 • Removed the LIVE badge from the map while keeping the Mapping badge for initial map discovery.
+v3.1.18
+• Removed the obsolete Spin rotation regression test after removing the Spin controls.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.17';
+const CARD_VERSION = '3.1.18';
 
 const HDR_H = 166;
 const TABS_H = 42;
