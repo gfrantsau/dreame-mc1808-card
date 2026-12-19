@@ -2,8 +2,10 @@
 Dreame MC1808 Card v3.1.46 — Lovelace card for "Dreame MC1808 Card"
 https://github.com/gfrantsau/dreame-mc1808-card
 
-v3.1.51
-• Prevented the transparent map-tools overlay from intercepting map pan gestures while zoom controls are open; only the actual buttons receive pointer events.
+v3.1.52
+• Reworked the Clean header into a compact Area → Time → Battery metric row inspired by the supplied reference.
+• Renamed the Whole home mode to All, reordered modes to Rooms → All → Zone, and kept All as the default.
+• Removed the Rooms & zones hint from the Passes control.
 
 v3.1.50
 • Reworked map pointer handling into one gesture controller: zoomed panning, room taps and zone drawing no longer compete for the same pointer events.
@@ -162,9 +164,9 @@ v3.1.27
 • Keeps stale raster PATH hidden once shared trail mode has started.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.51';
+const CARD_VERSION = '3.1.52';
 
-const HDR_H = 166;
+const HDR_H = 148;
 const TABS_H = 42;
 const CLEAN_FIXED = 384;
 const DEFAULT_MAP_H = 240;
@@ -258,7 +260,7 @@ const I18N = {
     st_cleaning: 'Уборка', st_docked: 'На базе', st_idle: 'Ожидает', st_paused: 'Пауза',
     st_returning: 'Едет на базу', st_error: 'Ошибка', st_unavailable: 'Недоступен', st_unknown: 'Нет данных',
     charging: 'Заряжается', charged: 'Заряжен', going_charge: 'Едет заряжаться',
-    suction: 'Мощность', water: 'Вода', repeats: 'Проходов', repeats_na: 'для комнат и зон',
+    suction: 'Мощность', water: 'Вода', repeats: 'Проходов',
     fan: { Silent: 'Тихий', Standard: 'Стандарт', Strong: 'Сильный', Turbo: 'Турбо' },
     wl: { Low: 'Мало', Medium: 'Средне', High: 'Много' },
     start_all: 'Начать уборку', start_rooms: 'Убрать комнаты', start_zone: 'Убрать зону',
@@ -314,11 +316,11 @@ const I18N = {
   },
   en: {
     tab_clean: 'Clean', tab_care: 'Care', tab_settings: 'Settings', tab_manual: 'Control',
-    mode_all: 'Whole home', mode_rooms: 'Rooms', mode_zone: 'Zone',
+    mode_all: 'All', mode_rooms: 'Rooms', mode_zone: 'Zone',
     st_cleaning: 'Cleaning', st_docked: 'Docked', st_idle: 'Idle', st_paused: 'Paused',
     st_returning: 'Returning', st_error: 'Error', st_unavailable: 'Unavailable', st_unknown: 'No data',
     charging: 'Charging', charged: 'Charged', going_charge: 'Going to charge',
-    suction: 'Suction', water: 'Water', repeats: 'Passes', repeats_na: 'rooms & zones',
+    suction: 'Suction', water: 'Water', repeats: 'Passes',
     fan: { Silent: 'Quiet', Standard: 'Standard', Strong: 'Strong', Turbo: 'Turbo' },
     wl: { Low: 'Low', Medium: 'Medium', High: 'High' },
     start_all: 'Start cleaning', start_rooms: 'Clean rooms', start_zone: 'Clean zone',
@@ -422,7 +424,7 @@ ha-icon{--mdc-icon-size:20px;display:inline-flex}
 .scroll::-webkit-scrollbar-thumb{border-radius:8px;background:color-mix(in srgb,var(--acc) 52%,transparent);border:2px solid transparent;background-clip:padding-box}
 .scroll::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--acc) 78%,transparent);background-clip:padding-box}
 
-.hdr{height:var(--hdr-h);padding:14px 16px 12px;display:flex;flex-direction:column;gap:10px;
+.hdr{height:var(--hdr-h);padding:12px 16px 10px;display:flex;flex-direction:column;gap:8px;
   background:radial-gradient(120% 140% at 0% 0%, color-mix(in srgb,var(--acc) 26%,transparent), transparent 62%);}
 .hrow{height:54px;display:flex;align-items:center;gap:14px;flex:none}
 .avatar{position:relative;flex:none;width:54px;height:54px;border-radius:18px;display:grid;place-items:center;
@@ -437,20 +439,14 @@ ha-icon{--mdc-icon-size:20px;display:inline-flex}
 .sub{font-size:12.5px;color:var(--ink2);margin-top:2px;display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden}
 .sub ha-icon{--mdc-icon-size:14px;flex:none}
 .sub.bad{color:var(--bad)} .sub.warn{color:var(--warn)}
-.batt{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:1px}
-.batt .pct{display:flex;align-items:center;gap:2px;font-weight:650;font-size:17px}
-.batt .pct ha-icon{--mdc-icon-size:22px}
-.batt.low .pct{color:var(--bad)} .batt.mid .pct{color:var(--warn)}
-.batt small{font-size:11.5px;color:var(--ink2)}
-.live-stats{height:52px;flex:none;display:flex;gap:8px}
-.stat{flex:1;min-width:0;padding:8px 12px;border-radius:12px;display:flex;align-items:center;gap:10px;
-  background:color-mix(in srgb,var(--ink) 6%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,var(--ink) 5%,transparent) inset}
-.stat .si{flex:none;width:28px;height:28px;border-radius:9px;display:grid;place-items:center;
-  background:color-mix(in srgb,var(--acc) 16%,transparent);color:var(--acc)}
-.stat .si ha-icon{--mdc-icon-size:17px}
+.live-stats{height:38px;flex:none;display:flex;align-items:center;gap:clamp(14px,4.5vw,28px);overflow:hidden}
+.stat{flex:0 1 auto;min-width:0;display:flex;align-items:center;gap:8px;color:var(--ink)}
+.stat .si{flex:none;width:auto;height:auto;display:grid;place-items:center;color:var(--acc)}
+.stat .si ha-icon{--mdc-icon-size:26px}
 .stat .sv{min-width:0}
-.stat b{display:block;font-size:16px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.15}
-.stat span{display:block;font-size:10.5px;color:var(--ink2);text-transform:uppercase;letter-spacing:.55px}
+.stat b{display:block;font-size:22px;font-weight:650;white-space:nowrap;line-height:1}
+.stat.battstat{color:var(--acc)}
+.stat.battstat.low{color:var(--bad)} .stat.battstat.mid{color:var(--warn)}
 .barrow{height:14px;flex:none;display:flex;align-items:center;gap:10px}
 .bar{flex:1;height:4px;border-radius:3px;background:color-mix(in srgb,var(--ink) 10%,transparent);overflow:hidden}
 .bar i{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,color-mix(in srgb,var(--acc) 60%,#fff),var(--acc));transition:width .6s ease}
@@ -607,7 +603,10 @@ ha-icon{--mdc-icon-size:20px;display:inline-flex}
   .r-opt>label{width:56px;font-size:10px}
   .seg button{font-size:11.5px}
   .ring{width:60px;height:60px}
-  .stat{padding:8px 9px;gap:8px}
+  .live-stats{gap:clamp(8px,3vw,16px)}
+  .stat{gap:6px}
+  .stat .si ha-icon{--mdc-icon-size:23px}
+  .stat b{font-size:19px}
 }
 `;
 
@@ -947,18 +946,16 @@ class DreameMc1808Card extends HTMLElement {
         <div class="status">${esc(this._headline(state))}</div>
         <div class="sub ${subCls}">${sub}</div>
       </div>
-      <div class="batt ${bcls}">
-        <div class="pct"><ha-icon icon="${bicon}"></ha-icon>${batt === null ? '—' : Math.round(batt) + '%'}</div>
-        ${chgTxt ? `<small>${esc(chgTxt)}</small>` : ''}
-      </div>
     </div>
     <div class="live-stats">
-      <div class="stat"><div class="si"><ha-icon icon="mdi:timer-outline"></ha-icon></div>
-        <div class="sv"><b>${esc(this._fmtMin(ct))}</b><span>${this.t('time')}</span></div></div>
-      <div class="stat"><div class="si"><ha-icon icon="mdi:vector-square"></ha-icon></div>
-        <div class="sv"><b>${ca === null ? '—' : `${Math.round(ca * 10) / 10} ${this.t('m2')}`}</b><span>${this.t('area')}</span></div></div>
+      <div class="stat"><div class="si"><ha-icon icon="mdi:crop-free"></ha-icon></div>
+        <div class="sv"><b>${ca === null ? '—' : `${Math.round(ca * 10) / 10} ${this.t('m2')}`}</b></div></div>
+      <div class="stat"><div class="si"><ha-icon icon="mdi:history"></ha-icon></div>
+        <div class="sv"><b>${esc(this._fmtMin(ct))}</b></div></div>
+      <div class="stat battstat ${bcls}"><div class="si"><ha-icon icon="${bicon}"></ha-icon></div>
+        <div class="sv"><b>${batt === null ? '—' : Math.round(batt) + '%'}</b></div></div>
     </div>
-    <div class="barrow"><div class="bar"><i style="width:${barW}%"></i></div><small>${esc(barTxt)}</small></div>`;
+    ${live && pr !== null && pr >= 0 && pr <= 100 ? `<div class="barrow"><div class="bar"><i style="width:${barW}%"></i></div><small>${esc(`${this.t('progress')} ${Math.round(pr)}%`)}</small></div>` : ''}`;
   }
 
   _htmlTabs() {
@@ -971,7 +968,7 @@ class DreameMc1808Card extends HTMLElement {
   }
 
   _htmlModes() {
-    const modes = [['all', 'mdi:home-floor-0'], ['rooms', 'mdi:floor-plan'], ['zone', 'mdi:vector-rectangle']];
+    const modes = [['rooms', 'mdi:floor-plan'], ['all', 'mdi:home-floor-0'], ['zone', 'mdi:vector-rectangle']];
     return `<div class="seg">${modes.map(([k, ic]) => `<button class="${this._ui.mode === k ? 'on' : ''}" data-a="mode" data-v="${k}"><ha-icon icon="${ic}"></ha-icon>${esc(this.t('mode_' + k))}</button>`).join('')}</div>`;
   }
   _htmlCtx() {
@@ -1013,7 +1010,6 @@ class DreameMc1808Card extends HTMLElement {
     const active = this._ui.mode !== 'all';
     return `<label>${this.t('repeats')}</label>
       <div class="stepper">
-        ${active ? '' : `<span style="font-size:11.5px;color:var(--ink2)">${esc(this.t('repeats_na'))}</span>`}
         <button data-a="rep" data-v="-1" ${active ? '' : 'disabled'} aria-label="-"><ha-icon icon="mdi:minus"></ha-icon></button>
         <b>${active ? this._repeats(this._ui.mode) : '—'}</b>
         <button data-a="rep" data-v="1" ${active ? '' : 'disabled'} aria-label="+"><ha-icon icon="mdi:plus"></ha-icon></button>
