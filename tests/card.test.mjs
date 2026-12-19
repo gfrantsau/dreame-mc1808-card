@@ -54,8 +54,8 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.35', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.35';/);
+test('version is patch release 3.1.36', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.36';/);
 });
 
 test('Zone context shows selected state and Clear instead of coordinates', () => {
@@ -376,24 +376,38 @@ test('initial current position acknowledges the already reached trail point', ()
   assert.equal(card._trailVisibleCount, 2);
 });
 
-test('movement trail waits for the received target coordinate to be reached', () => {
+test('movement trail waits for the latest received target coordinate', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._trailVac = [[0, 0], [100, 0], [100, 50]];
+  card._trailVisibleCount = 1;
+
+  assert.equal(card._trailTargetIndexForFix({ kind: 'live', vac: [100, 0] }), -1);
+  assert.equal(card._trailTargetIndexForFix({ kind: 'live', vac: [100, 50] }), 2);
+
+  card._commitReachedTrailPoint(2);
+  assert.equal(card._trailVisibleCount, 3);
+});
+
+test('confirmed trail starts at the charging station', () => {
   const { Card } = loadCardClass();
   const card = new Card();
   const trailg = { innerHTML: '' };
   card.shadowRoot = {
     getElementById: (id) => id === 'trailg' ? trailg : null,
   };
-  card._map = { tf: { fwd: (x, y) => [x, y] }, floorBox: [-100, -100, 300, 300] };
-  card._trailVac = [[0, 0], [100, 0], [100, 50]];
-  card._trailVisibleCount = 2;
+  card._map = {
+    tf: { fwd: (x, y) => [x, y] },
+    floorBox: [-100, -100, 300, 300],
+    crop: { x: -100, y: -100, w: 300, h: 300 },
+  };
+  card._trailVac = [[20, 0]];
+  card._trailVisibleCount = 1;
+  card._chargerVac = () => [0, 0];
   card._cssScale = () => 1;
-
   card._updateTrailOverlay();
-  assert.match(trailg.innerHTML, /M 0\.00 0\.00 L 100\.00 0\.00/);
-  assert.doesNotMatch(trailg.innerHTML, /100\.00 50\.00/);
 
-  card._commitReachedTrailPoint(2);
-  assert.match(trailg.innerHTML, /M 0\.00 0\.00 L 100\.00 0\.00 L 100\.00 50\.00/);
+  assert.match(trailg.innerHTML, /M 0\.00 0\.00 L 20\.00 0\.00/);
 });
 
 test('returning to the dock never extends the movement trail', () => {
@@ -420,18 +434,22 @@ test('returning to the dock never extends the movement trail', () => {
   assert.doesNotMatch(trailg.innerHTML, /150,0/);
 });
 
-test('shared movement trail is used so different card clients render the same route', () => {
+test('shared movement trail starts a new session with no points falsely acknowledged', () => {
   const { Card } = loadCardClass();
   const card = new Card();
   card._trailVac = [[1, 2]];
+  card._trailVisibleCount = 1;
   card._trailSession = 'old';
+
   card._syncSharedTrail({
     attributes: {
       movement_trail_session: 'new',
       movement_trail: [[10, 20], [30, 40]],
     },
   });
+
   assert.equal(card._trailSession, 'new');
+  assert.equal(card._trailVisibleCount, 0);
   assert.equal(JSON.stringify(card._trailVac), JSON.stringify([[10, 20], [30, 40]]));
 
   card._syncSharedTrail({
@@ -440,6 +458,7 @@ test('shared movement trail is used so different card clients render the same ro
       movement_trail: [[10, 20], [30, 40], [50, 60]],
     },
   });
+  assert.equal(card._trailVisibleCount, 0);
   assert.equal(JSON.stringify(card._trailVac), JSON.stringify([[10, 20], [30, 40], [50, 60]]));
 });
 
