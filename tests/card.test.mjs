@@ -54,8 +54,8 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.53', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.53';/);
+test('version is patch release 3.1.54', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.54';/);
 });
 
 test('cleaning modes render Rooms, All, Zone and default to All', () => {
@@ -110,7 +110,7 @@ test('Clean header uses compact Area, Time and Battery metrics without stat tile
     },
   };
   card._ents = {};
-  const values = { clean_time: 31, clean_area: 32, progress: null, battery: 100, charging: null, opmode: null };
+  const values = { clean_time: 31, clean_area: 32, battery: 100, charging: null, opmode: null };
   card._n = (key) => values[key] ?? null;
   card._v = (key) => values[key] ?? null;
   card._attr = () => null;
@@ -133,6 +133,10 @@ test('Clean header uses compact Area, Time and Battery metrics without stat tile
   assert.match(SOURCE, /\.live-stats\{[^}]*justify-content:center/);
   assert.match(SOURCE, /\.live-stats\{[^}]*background:color-mix\(in srgb,var\(--ink\) 5%,transparent\)/);
   assert.match(SOURCE, /\.stat\.battstat,\.stat\.battstat\.low,\.stat\.battstat\.mid\{color:var\(--ink\)\}/);
+  assert.match(SOURCE, /const HDR_H = 134;/);
+  assert.match(SOURCE, /\.live-stats\{height:34px/);
+  assert.match(SOURCE, /\.stat \.si ha-icon\{--mdc-icon-size:22px\}/);
+  assert.match(SOURCE, /\.stat b\{display:block;font-size:18px/);
 });
 
 test('card renders Xiaomi raster-path without a canonical movement trail', () => {
