@@ -42,9 +42,11 @@ v3.1.3
 v3.1.4
 • Hardened the automated test suite against Node.js VM cross-realm objects.
 • Fixed release automation so release branches create and publish their tag correctly.
+v3.1.5
+• Finalized the green automated test suite and patch-release metadata after CI verification.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.4';
+const CARD_VERSION = '3.1.5';
 
 const HDR_H = 166;
 const TABS_H = 42;
