@@ -767,7 +767,7 @@ test('map badge updates on retained map DOM when state changes', () => {
   Object.defineProperty(card, '_vs', { configurable: true, get: () => ({ state: 'cleaning' }) });
   card._v = (key) => key === 'opmode' ? 'Auto clean' : null;
   card._updateMapBadge();
-  assert.match(badgeHtml, /Live/);
+  assert.match(badgeHtml, /LIVE/);
 
   Object.defineProperty(card, '_vs', { configurable: true, get: () => ({ state: 'returning' }) });
   card._updateMapBadge();
