@@ -1,7 +1,11 @@
 /*!
-Dreame MC1808 Card v3.1.38 — Lovelace card for "Dreame MC1808 Card"
+Dreame MC1808 Card v3.1.39 — Lovelace card for "Dreame MC1808 Card"
 https://github.com/gfrantsau/dreame-mc1808-card
 
+v3.1.39
+• Completed cleaning sessions now reveal the full persisted movement trail instead of leaving unacknowledged points hidden after the robot returns to the dock.
+• Trail styling is stronger and consistent across Whole home, Rooms and Zone modes.
+• Zoom controls are larger for touch use and include a dedicated reset-to-100% button.
 v3.1.38
 • Saved movement trail points are rendered throughout the active map crop instead of being discarded solely because they fall outside the detected floor box.
 • Zoomed maps now use a real scrollable viewport with the map centered on the viewport after each zoom step.
@@ -127,7 +131,7 @@ v3.1.27
 • Keeps stale raster PATH hidden once shared trail mode has started.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.38';
+const CARD_VERSION = '3.1.39';
 
 const HDR_H = 166;
 const TABS_H = 42;
@@ -454,8 +458,10 @@ ha-icon{--mdc-icon-size:20px;display:inline-flex}
 .nomap b{display:block;margin-top:8px;color:var(--ink);font-weight:600}
 .nomap small{display:block;margin-top:4px;font-size:12px}
 .maptools{position:absolute;top:10px;right:10px;display:flex;align-items:flex-start;gap:6px;z-index:3}
- .mapzoomtools{display:flex;flex-direction:column;gap:6px}
- .mapzoomtools .iconbtn{flex:none}
+ .mapzoomtools{display:flex;flex-direction:column;gap:8px}
+ .mapzoomtools .iconbtn{flex:none;width:44px;height:44px;border-radius:13px}
+ .mapzoomtools .iconbtn ha-icon{--mdc-icon-size:24px}
+ .mapzoomtools .zoomreset{font-size:11px;font-weight:750;letter-spacing:-.2px}
 .badge{display:flex;align-items:center;gap:6px;padding:0 10px;height:32px;border-radius:11px;font-size:10.5px;font-weight:800;letter-spacing:.7px;
   color:var(--ok);background:rgba(10,15,26,.72);backdrop-filter:blur(8px);box-shadow:0 0 0 1px color-mix(in srgb,var(--ok) 34%,transparent) inset}
 .badge.map{color:var(--warn);box-shadow:0 0 0 1px color-mix(in srgb,var(--warn) 34%,transparent) inset}
@@ -1118,16 +1124,21 @@ class DreameMc1808Card extends HTMLElement {
     if (session !== this._trailSession) {
       this._trailSession = session;
       this._trailVac = normalized;
-      this._trailVisibleCount = 0;
+      this._trailVisibleCount = ['cleaning', 'paused', 'returning'].includes(this._state) ? 0 : normalized.length;
       this._trailPendingTargetIndex = -1;
     } else if (normalized.length > 0 || this._trailVac.length === 0) {
       this._trailVac = normalized;
-      this._trailVisibleCount = Math.min(this._trailVisibleCount, normalized.length);
-      if (
-        this._trailPendingTargetIndex >= normalized.length
-        || this._trailPendingTargetIndex < this._trailVisibleCount
-      ) {
+      if (['docked', 'idle', 'error'].includes(this._state)) {
+        this._trailVisibleCount = normalized.length;
         this._trailPendingTargetIndex = -1;
+      } else {
+        this._trailVisibleCount = Math.min(this._trailVisibleCount, normalized.length);
+        if (
+          this._trailPendingTargetIndex >= normalized.length
+          || this._trailPendingTargetIndex < this._trailVisibleCount
+        ) {
+          this._trailPendingTargetIndex = -1;
+        }
       }
     }
 
@@ -1586,7 +1597,8 @@ class DreameMc1808Card extends HTMLElement {
     const lockIcon = controlsOpen ? 'mdi:lock-open-variant' : 'mdi:lock';
     const zoomControls = controlsOpen
       ? `<button class="iconbtn" data-a="map_zoom_in" ${zoom >= MAP_ZOOM_MAX ? 'disabled' : ''} title="Zoom in" aria-label="Zoom in"><ha-icon icon="mdi:plus"></ha-icon></button>
-         <button class="iconbtn" data-a="map_zoom_out" ${zoom <= MAP_ZOOM_MIN ? 'disabled' : ''} title="Zoom out" aria-label="Zoom out"><ha-icon icon="mdi:minus"></ha-icon></button>`
+         <button class="iconbtn" data-a="map_zoom_out" ${zoom <= MAP_ZOOM_MIN ? 'disabled' : ''} title="Zoom out" aria-label="Zoom out"><ha-icon icon="mdi:minus"></ha-icon></button>
+         <button class="iconbtn zoomreset" data-a="map_zoom_reset" ${Math.abs(zoom - 1) < 0.001 ? 'disabled' : ''} title="Reset zoom to 100%" aria-label="Reset zoom to 100%">100%</button>`
       : '';
     this.shadowRoot.getElementById('maparea').innerHTML =
       `<div class="maptools">${badge}<div class="mapzoomtools">
@@ -1765,7 +1777,7 @@ class DreameMc1808Card extends HTMLElement {
     const s = this._cssScale();
     const band = 8 / s;
     const core = 2.3 / s;
-    g.innerHTML = `<path d="${d}" fill="none" stroke="#93c2ee" stroke-width="${band.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round" opacity=".18"/><path d="${d}" fill="none" stroke="#93c2ee" stroke-width="${core.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round" opacity=".55"/>`;
+    g.innerHTML = `<path d="${d}" fill="none" stroke="#9ccaff" stroke-width="${band.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round" opacity=".32"/><path d="${d}" fill="none" stroke="#b9ddff" stroke-width="${core.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round" opacity=".95"/>`;
   }
 
   _updateLivePosition() {
@@ -1999,6 +2011,12 @@ class DreameMc1808Card extends HTMLElement {
         break;
       case 'map_zoom_in': this._changeMapZoom(MAP_ZOOM_STEP); break;
       case 'map_zoom_out': this._changeMapZoom(-MAP_ZOOM_STEP); break;
+      case 'map_zoom_reset':
+        this._ui.mapZoom = 1;
+        this._fitMapWrap();
+        this._centerMapViewport();
+        this._paintOverlay();
+        break;
       case 'refresh_map': this._refreshMap(); break;
       case 'reset':
         if (ui.armed === v) { ui.armed = null; this._f(this._press(v)); this._toast(this.t('started')); }
