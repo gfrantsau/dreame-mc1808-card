@@ -1,10 +1,9 @@
 /*!
-Dreame MC1808 Card v3.1.53 — Lovelace card for "Dreame MC1808 Card"
+Dreame MC1808 Card v3.1.54 — Lovelace card for "Dreame MC1808 Card"
 https://github.com/gfrantsau/dreame-mc1808-card
 
-v3.1.53
-• Removed the cleaning percentage display and all related card logic.
-• Reworked the Area/Time/Battery metrics into one centered informational box and unified battery text color with the other metrics.
+v3.1.54
+• Reduced the Area/Time/Battery metrics and tightened the Clean header vertically so the Clean/Care/Settings/Control tabs sit higher.
 
 v3.1.50
 • Reworked map pointer handling into one gesture controller: zoomed panning, room taps and zone drawing no longer compete for the same pointer events.
@@ -163,9 +162,9 @@ v3.1.27
 • Keeps stale raster PATH hidden once shared trail mode has started.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.53';
+const CARD_VERSION = '3.1.54';
 
-const HDR_H = 148;
+const HDR_H = 134;
 const TABS_H = 42;
 const CLEAN_FIXED = 384;
 const DEFAULT_MAP_H = 240;
@@ -422,27 +421,27 @@ ha-icon{--mdc-icon-size:20px;display:inline-flex}
 .scroll::-webkit-scrollbar-thumb{border-radius:8px;background:color-mix(in srgb,var(--acc) 52%,transparent);border:2px solid transparent;background-clip:padding-box}
 .scroll::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--acc) 78%,transparent);background-clip:padding-box}
 
-.hdr{height:var(--hdr-h);padding:12px 16px 10px;display:flex;flex-direction:column;gap:8px;
+.hdr{height:var(--hdr-h);padding:9px 16px 7px;display:flex;flex-direction:column;gap:5px;
   background:radial-gradient(120% 140% at 0% 0%, color-mix(in srgb,var(--acc) 26%,transparent), transparent 62%);}
-.hrow{height:54px;display:flex;align-items:center;gap:14px;flex:none}
-.avatar{position:relative;flex:none;width:54px;height:54px;border-radius:18px;display:grid;place-items:center;
+.hrow{height:50px;display:flex;align-items:center;gap:12px;flex:none}
+.avatar{position:relative;flex:none;width:50px;height:50px;border-radius:16px;display:grid;place-items:center;
   background:color-mix(in srgb,var(--acc) 18%,transparent);color:var(--acc);
   box-shadow:0 0 0 1px color-mix(in srgb,var(--acc) 34%,transparent) inset}
-.avatar ha-icon{--mdc-icon-size:30px}
+.avatar ha-icon{--mdc-icon-size:27px}
 .avatar.live::after{content:'';position:absolute;inset:-5px;border-radius:22px;border:2px solid var(--acc);opacity:0;animation:ring 2.2s ease-out infinite}
 @keyframes ring{0%{transform:scale(.88);opacity:.6}100%{transform:scale(1.14);opacity:0}}
 .title{min-width:0;flex:1}
 .name{font-size:12.5px;color:var(--ink2);letter-spacing:.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.status{font-size:21px;font-weight:650;line-height:1.2;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sub{font-size:12.5px;color:var(--ink2);margin-top:2px;display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden}
+.status{font-size:19.5px;font-weight:650;line-height:1.2;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sub{font-size:11.5px;color:var(--ink2);margin-top:2px;display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden}
 .sub ha-icon{--mdc-icon-size:14px;flex:none}
 .sub.bad{color:var(--bad)} .sub.warn{color:var(--warn)}
- .live-stats{height:42px;flex:none;display:flex;align-items:center;justify-content:center;gap:clamp(14px,4.5vw,28px);padding:6px 12px;border-radius:16px;background:color-mix(in srgb,var(--ink) 5%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,var(--ink) 6%,transparent) inset;overflow:hidden}
-.stat{flex:0 1 auto;min-width:0;display:flex;align-items:center;justify-content:center;gap:8px;color:var(--ink)}
+ .live-stats{height:34px;flex:none;display:flex;align-items:center;justify-content:center;gap:clamp(12px,4vw,22px);padding:4px 10px;border-radius:13px;background:color-mix(in srgb,var(--ink) 5%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,var(--ink) 6%,transparent) inset;overflow:hidden}
+.stat{flex:0 1 auto;min-width:0;display:flex;align-items:center;justify-content:center;gap:6px;color:var(--ink)}
 .stat .si{flex:none;width:auto;height:auto;display:grid;place-items:center;color:var(--acc)}
-.stat .si ha-icon{--mdc-icon-size:26px}
+.stat .si ha-icon{--mdc-icon-size:22px}
 .stat .sv{min-width:0}
-.stat b{display:block;font-size:21px;font-weight:650;white-space:nowrap;line-height:1}
+.stat b{display:block;font-size:18px;font-weight:650;white-space:nowrap;line-height:1}
 .stat.battstat,.stat.battstat.low,.stat.battstat.mid{color:var(--ink)}
 
 .tabs{height:var(--tabs-h);display:flex;gap:4px;padding:0 12px;border-bottom:1px solid var(--line)}
@@ -596,10 +595,10 @@ ha-icon{--mdc-icon-size:20px;display:inline-flex}
   .r-opt>label{width:56px;font-size:10px}
   .seg button{font-size:11.5px}
   .ring{width:60px;height:60px}
-  .live-stats{gap:clamp(8px,3vw,16px);padding-left:8px;padding-right:8px}
-  .stat{gap:6px}
-  .stat .si ha-icon{--mdc-icon-size:23px}
-  .stat b{font-size:19px}
+  .live-stats{gap:clamp(7px,2.5vw,14px);padding-left:7px;padding-right:7px}
+  .stat{gap:5px}
+  .stat .si ha-icon{--mdc-icon-size:20px}
+  .stat b{font-size:17px}
 }
 `;
 
