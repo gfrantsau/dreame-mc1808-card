@@ -1,5 +1,5 @@
 /*!
-Dreame MC1808 Card v3.1.21 — Lovelace card for "Dreame MC1808 Card"
+Dreame MC1808 Card v3.1.22 — Lovelace card for "Dreame MC1808 Card"
 https://github.com/gfrantsau/dreame-mc1808-card
 
 v3.0.1
@@ -84,9 +84,13 @@ v3.1.20
 • Fixed the pulse regression test to use a Home Assistant state stub instead of assigning the read-only `_state` property.
 v3.1.21
 • Restores the existing movement trail after every map-frame redraw, including refreshes where the current robot position is temporarily unavailable.
+v3.1.22
+• Keeps the last valid robot coordinate as a persistent fallback across map refreshes and temporary position loss.
+• Preserves the robot marker and movement trail while the map entity is temporarily unavailable.
+• Reprojects the last known robot coordinate onto newly refreshed map geometry instead of dropping the marker.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.21';
+const CARD_VERSION = '3.1.22';
 
 const HDR_H = 166;
 const TABS_H = 42;
@@ -538,6 +542,7 @@ class DreameMc1808Card extends HTMLElement {
     this._lastRefs = null;
     this._dispPos = null; this._posTarget = null; this._posAnim = null; this._posKind = 'none';
     this._trailVac = []; this._trailState = null; this._suppressRasterPath = false; this._pendingCleanMapKey = null;
+    this._lastRobotVac = null;
     this._ro = null; this._composeRaf = null; this._posTick = null;
   }
 
@@ -554,7 +559,7 @@ class DreameMc1808Card extends HTMLElement {
     this._ui.tab = ['clean', 'care', 'settings', 'manual'].includes(this._cfg.default_tab) ? this._cfg.default_tab : 'clean';
     this._vid = config.entity || null;
     this._resolvedAt = 0; this._cache = {}; this._lastRefs = null; this._built = false;
-    this._trailVac = []; this._trailState = null; this._suppressRasterPath = false; this._pendingCleanMapKey = null; this._dispPos = null; this._posTarget = null;
+    this._trailVac = []; this._trailState = null; this._suppressRasterPath = false; this._pendingCleanMapKey = null; this._lastRobotVac = null; this._dispPos = null; this._posTarget = null;
     this.style.setProperty('--map-h', `${clamp(Number(this._cfg.map_height) || DEFAULT_MAP_H, 160, 520)}px`);
     if (this._hass) this._render();
   }
@@ -1086,7 +1091,7 @@ class DreameMc1808Card extends HTMLElement {
     const hasMap = img && img.state !== 'unavailable' && img.attributes?.entity_picture;
     if (!hasMap) {
       this._teardownMap();
-      this._map = null; this._mapKey = null; this._dispPos = null; this._posTarget = null; this._trailVac = []; this._trailState = null;
+      this._map = null; this._mapKey = null;
       const me = this._v('map_error');
       this._set('maparea', `<div class="nomap"><ha-icon icon="mdi:map-outline"></ha-icon><b>${esc(this.t('no_map'))}</b><small>${esc(this.t('no_map_sub'))}</small>${me && me !== 'OK' ? `<small style="color:var(--bad)">${esc(me)}</small>` : ''}</div>`);
       this._refreshMapFoot();
@@ -1138,8 +1143,14 @@ class DreameMc1808Card extends HTMLElement {
         && Math.abs(previousMap.crop.h - this._map.crop.h) <= 2;
       if (!stableGeometry) {
         this._stopPosAnim();
-        this._dispPos = null;
-        this._posTarget = null;
+        if (this._lastRobotVac && this._map?.tf) {
+          const [u, v] = this._map.tf.fwd(this._lastRobotVac[0], this._lastRobotVac[1]);
+          if (this._inPlan(u, v)) {
+            this._posTarget = [u, v];
+            this._dispPos = [u, v];
+            this._posKind = 'stale';
+          }
+        }
       }
       const mapDomExists = !!this.shadowRoot.getElementById('mapwrap');
       if (!stableGeometry || !mapDomExists) this._buildMapDom();
@@ -1336,15 +1347,27 @@ class DreameMc1808Card extends HTMLElement {
       const ch = this._chargerVac();
       if (ch) {
         const [u, v] = m.tf.fwd(ch[0], ch[1]);
-        if (this._inPlan(u, v)) return { p: [u, v], kind: 'dock' };
+        if (this._inPlan(u, v)) {
+          this._lastRobotVac = [...ch];
+          return { p: [u, v], kind: 'dock' };
+        }
       }
       if (m.sprites.length) return { p: [m.sprites[0].cx, m.sprites[0].cy], kind: 'dock' };
+      if (this._lastRobotVac) {
+        const [u, v] = m.tf.fwd(this._lastRobotVac[0], this._lastRobotVac[1]);
+        if (this._inPlan(u, v)) return { p: [u, v], kind: 'stale' };
+      }
       return null;
     }
     const vp = this._posVac();
     if (vp) {
+      this._lastRobotVac = [...vp];
       const [u, v] = m.tf.fwd(vp[0], vp[1]);
       if (this._inPlan(u, v)) return { p: [u, v], kind: 'live' };
+    }
+    if (this._lastRobotVac) {
+      const [u, v] = m.tf.fwd(this._lastRobotVac[0], this._lastRobotVac[1]);
+      if (this._inPlan(u, v)) return { p: [u, v], kind: 'stale' };
     }
     // fallback: robot sprite baked into the raster (largest blob that is not the dock)
     if (m.sprites.length) {

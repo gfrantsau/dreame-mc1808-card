@@ -54,8 +54,8 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.21', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.21';/);
+test('version is patch release 3.1.22', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.22';/);
 });
 
 test('Zone context shows selected state and Clear instead of coordinates', () => {
@@ -323,6 +323,26 @@ test('map redraw restores the existing movement trail before resolving the robot
   assert.ok(marker >= 0, 'map overlay must rebuild the SVG');
   assert.ok(trail > marker, 'trail must be restored after the SVG is rebuilt');
   assert.ok(trail < resolve, 'trail restoration must not depend on a current robot position fix');
+});
+
+test('last robot coordinate is used when the current live position is temporarily missing', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._map = { tf: { fwd: (x, y) => [x + 10, y + 20] }, floorBox: [0, 0, 200, 200], sprites: [] };
+  card._vid = 'vacuum.test';
+  card._hass = { states: { 'vacuum.test': { state: 'cleaning', attributes: {} } } };
+  card._lastRobotVac = [30, 40];
+  card._posVac = () => null;
+  card._chargerVac = () => null;
+  const fix = card._resolveRobot();
+  assert.deepEqual(Array.from(fix.p), [40, 60]);
+  assert.equal(fix.kind, 'stale');
+});
+
+test('last robot coordinate survives map disappearance', () => {
+  assert.match(SOURCE, /this\._map = null; this\._mapKey = null;/);
+  assert.doesNotMatch(SOURCE, /this\._map = null; this\._mapKey = null; this\._dispPos = null/);
+  assert.doesNotMatch(SOURCE, /this\._map = null; this\._mapKey = null;.*_trailVac = \[\]/);
 });
 
 test('robot marker pulse is always rendered', () => {
