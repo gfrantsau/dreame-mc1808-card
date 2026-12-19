@@ -1,5 +1,5 @@
 /*!
-Dreame MC1808 Card v3.0.7 — Lovelace card for "Dreame MC1808 Local"
+Dreame MC1808 Card v3.0.9 — Lovelace card for "Dreame MC1808 Local"
 https://github.com/gfrantsau/dreame-mc1808-local
 
 v3.0.1
@@ -23,6 +23,9 @@ v3.0.7
 • Tab labels and icons remain centered within the same-width cells on all card widths.
 v3.0.8
 • Care consumables now use distinct fixed colors for main brush, side brush and filter.
+v3.0.9
+• Clean map footer now shows only the map update age, using the format "Map updated just now" / "Map updated 1 minute ago".
+• Room count and position/status text are removed from the line directly below the map.
 No build step, no dependencies.
 */
 const CARD_VERSION = '3.0.8';
@@ -129,7 +132,7 @@ const I18N = {
     pick_rooms: 'Выберите комнаты', draw_zone: 'Нарисуйте зону',
     all: 'Все', clear: 'Сбросить', room: 'Комната',
     no_map: 'Карта ещё не получена', no_map_sub: 'Обычно около минуты после запуска',
-    map_updated: 'Карта', refresh_map: 'Обновить карту', ago: 'назад', just_now: 'только что',
+    map_updated: 'Карта', map_updated_line: 'Карта обновлена', refresh_map: 'Обновить карту', ago: 'назад', just_now: 'только что',
     live: 'LIVE', mapping: 'Картирование', min: 'мин', hr: 'ч', m2: 'м²',
     time: 'Время', area: 'Площадь', progress: 'Прогресс',
     now_run: 'Текущая уборка', last_run: 'Последняя уборка', on_dock: 'На базе',
@@ -190,7 +193,7 @@ const I18N = {
     pick_rooms: 'Select rooms', draw_zone: 'Draw a zone',
     all: 'All', clear: 'Clear', room: 'Room',
     no_map: 'Map not received yet', no_map_sub: 'Usually about a minute after startup',
-    map_updated: 'Map', refresh_map: 'Refresh map', ago: 'ago', just_now: 'just now',
+    map_updated: 'Map', map_updated_line: 'Map updated', refresh_map: 'Refresh map', ago: 'ago', just_now: 'just now',
     live: 'LIVE', mapping: 'Mapping', min: 'min', hr: 'h', m2: 'm²',
     time: 'Time', area: 'Area', progress: 'Progress',
     now_run: 'Current run', last_run: 'Last run', on_dock: 'On dock',
@@ -1624,8 +1627,7 @@ class DreameMc1808Card extends HTMLElement {
     const sel = this.shadowRoot.getElementById('mapsel');
     if (age) {
       const upd = this._v('map_updated');
-      const rc = this._rooms().length;
-      age.textContent = `${upd ? `${this.t('map_updated')} · ${this._ago(upd)}` : this.t('no_map')}${rc ? ` · ${rc} ${this.t('rooms_found')}` : ''}`;
+      age.textContent = upd ? `${this.t('map_updated_line')} ${this._ago(upd)}` : this.t('no_map');
     }
     if (sel) {
       if (this._ui.mode === 'rooms' && this._ui.sel.length) sel.textContent = `${this.t('selected')}: ${this._ui.sel.length}`;
