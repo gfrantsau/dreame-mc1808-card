@@ -54,8 +54,8 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.39', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.39';/);
+test('version is patch release 3.1.40', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.40';/);
 });
 
 
@@ -251,6 +251,31 @@ test('map zoom reset returns to standard 100 percent', () => {
 test('touch zoom controls use large hit targets', () => {
   assert.match(SOURCE, /\.mapzoomtools \.iconbtn\{flex:none;width:44px;height:44px/);
   assert.match(SOURCE, /data-a="map_zoom_reset"/);
+});
+
+
+test('zoom controls stay enabled at both zoom limits', () => {
+  const match = SOURCE.match(/const zoomControls = controlsOpen[\\s\\S]*?: '';/);
+  assert.ok(match, 'zoom controls block should exist');
+  assert.doesNotMatch(match[0], /data-a="map_zoom_in"[^>]*disabled/);
+  assert.doesNotMatch(match[0], /data-a="map_zoom_out"[^>]*disabled/);
+  assert.doesNotMatch(match[0], /data-a="map_zoom_reset"[^>]*disabled/);
+});
+
+test('zoom boundary presses keep zoom within the configured range', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._ui = { mapToolsOpen: true, mapZoom: 2.5 };
+  card._fitMapWrap = () => {};
+  card._centerMapViewport = () => {};
+  card._paintOverlay = () => {};
+
+  card._onClick({ target: { closest: () => ({ tagName: 'BUTTON', dataset: { a: 'map_zoom_in' } }) } });
+  assert.equal(card._ui.mapZoom, 2.5);
+
+  card._ui.mapZoom = 0.7;
+  card._onClick({ target: { closest: () => ({ tagName: 'BUTTON', dataset: { a: 'map_zoom_out' } }) } });
+  assert.equal(card._ui.mapZoom, 0.7);
 });
 
 test('Zone context shows selected state and Clear instead of coordinates', () => {
