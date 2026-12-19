@@ -95,13 +95,16 @@ v3.1.25
 v3.1.24
 • Syncs the movement trail from the shared integration `image` entity so all devices render the same cleaning route.
 • Preserves local interpolation between shared trail updates without allowing one browser to diverge from the persisted route.
+v3.1.28
+• Removed the map color-wave/sweep effect completely, including its CSS animation and runtime DOM element.
+
 v3.1.27
 • Makes the integration movement session the sole authority for trail resets; transient vacuum-state changes can no longer erase a valid trail mid-clean.
 • Ignores transient empty shared-trail updates inside an existing session so an accumulated route cannot disappear during or after cleaning.
 • Keeps stale raster PATH hidden once shared trail mode has started.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.27';
+const CARD_VERSION = '3.1.28';
 
 const HDR_H = 166;
 const TABS_H = 42;
@@ -418,11 +421,6 @@ ha-icon{--mdc-icon-size:20px;display:inline-flex}
 .mapwrap svg{pointer-events:none;overflow:visible}
 .mapwrap.pick{cursor:pointer}
 .mapwrap.draw{cursor:crosshair;touch-action:none}
-.sheen{position:absolute;inset:0;pointer-events:none;border-radius:12px;overflow:hidden}
-.sheen::after{content:'';position:absolute;top:-40%;bottom:-40%;width:38%;
-  background:linear-gradient(100deg,transparent,color-mix(in srgb,var(--acc) 20%,transparent),transparent);
-  animation:sweep 4.6s linear infinite}
-@keyframes sweep{0%{left:-45%}100%{left:115%}}
 .nomap{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;text-align:center;color:var(--ink2);padding:16px}
 .nomap ha-icon{--mdc-icon-size:42px;opacity:.5}
 .nomap b{display:block;margin-top:8px;color:var(--ink);font-weight:600}
@@ -1511,13 +1509,12 @@ class DreameMc1808Card extends HTMLElement {
     const moving = st === 'cleaning' || st === 'returning';
     const mapping = moving && this._rooms().length === 0;
     const badge = mapping ? `<span class="badge map"><i></i>${this.t('mapping')}</span>` : '';
-    const sheen = st === 'cleaning' ? '<div class="sheen"></div>' : '';
     const c = m.crop;
     this._cache.maparea = null;
     this.shadowRoot.getElementById('maparea').innerHTML =
       `<div class="maptools">${badge}<button class="iconbtn ${this._ui.mapBusy ? 'spin' : ''}" data-a="refresh_map" ${this._ents.b_refresh_map ? '' : 'hidden'} title="${esc(this.t('refresh_map'))}"><ha-icon icon="mdi:refresh"></ha-icon></button></div>
        <div class="mapwrap ${cls}" id="mapwrap"><canvas id="mcv"></canvas><svg id="mov" viewBox="${c.x} ${c.y} ${c.w} ${c.h}" preserveAspectRatio="none"></svg></div>
-       ${sheen}<div class="maphint" id="maphint"></div>`;
+       <div class="maphint" id="maphint"></div>`;
     const wrap = this.shadowRoot.getElementById('mapwrap');
     const fit = () => {
       const area = this.shadowRoot.getElementById('maparea');
