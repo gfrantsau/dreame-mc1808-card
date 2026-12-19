@@ -254,16 +254,18 @@ test('release workflow normalizes an optional v prefix for manual dispatch', () 
   assert.doesNotMatch(workflow, /version="\$INPUT_VERSION"\n\s*tag="v\$version"/);
 });
 
-test('release workflow publishes only release branches or manual dispatch', () => {
+test('release workflow publishes only release-branch creation or manual dispatch', () => {
   const workflow = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'release.yml'), 'utf8');
 
   assert.ok(workflow.includes('create:'));
-  assert.ok(workflow.includes("push:\n    branches:\n      - 'release/v*'"));
+  assert.doesNotMatch(workflow, /\n\s*push:\n/);
+  assert.ok(workflow.includes("github.event_name == 'create'"));
   assert.ok(workflow.includes("startsWith(github.ref_name, 'release/v')"));
   assert.ok(workflow.includes('gh release create "$TAG_NAME"'));
   assert.ok(workflow.includes('--target "$TARGET_SHA"'));
   assert.ok(workflow.includes('TARGET_SHA="$(git rev-parse HEAD)"'));
   assert.doesNotMatch(workflow, /tags:\s*\n\s*- 'v\*'/);
+  assert.match(workflow, /github\.event_name == 'create'[\s\S]*Delete temporary release branch/);
 });;;;
 
 test('configuration clamps map height and accepts the current visual-editor keys', () => {
