@@ -2,6 +2,9 @@
 Dreame MC1808 Card v3.1.46 — Lovelace card for "Dreame MC1808 Card"
 https://github.com/gfrantsau/dreame-mc1808-card
 
+v3.1.51
+• Prevented the transparent map-tools overlay from intercepting map pan gestures while zoom controls are open; only the actual buttons receive pointer events.
+
 v3.1.50
 • Reworked map pointer handling into one gesture controller: zoomed panning, room taps and zone drawing no longer compete for the same pointer events.
 • Zone drawing works again at any zoom level and no longer loses the pointer to the map viewport.
@@ -159,7 +162,7 @@ v3.1.27
 • Keeps stale raster PATH hidden once shared trail mode has started.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.50';
+const CARD_VERSION = '3.1.51';
 
 const HDR_H = 166;
 const TABS_H = 42;
@@ -487,7 +490,8 @@ ha-icon{--mdc-icon-size:20px;display:inline-flex}
 .nomap ha-icon{--mdc-icon-size:42px;opacity:.5}
 .nomap b{display:block;margin-top:8px;color:var(--ink);font-weight:600}
 .nomap small{display:block;margin-top:4px;font-size:12px}
-.maptools{position:absolute;top:10px;left:10px;right:10px;display:flex;align-items:flex-start;justify-content:space-between;gap:6px;z-index:3}
+.maptools{position:absolute;top:10px;left:10px;right:10px;display:flex;align-items:flex-start;justify-content:space-between;gap:6px;z-index:3;pointer-events:none}
+ .mapzoomtools .iconbtn{pointer-events:auto}
  .mapstatus{display:flex;align-items:flex-start;gap:6px}
  .mapzoomtools{display:flex;flex-direction:column;gap:8px}
  .mapzoomtools .iconbtn{flex:none;width:44px;height:44px;border-radius:13px}

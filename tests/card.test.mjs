@@ -54,8 +54,8 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.50', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.50';/);
+test('version is patch release 3.1.51', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.51';/);
 });
 
 test('card renders Xiaomi raster-path without a canonical movement trail', () => {
@@ -124,6 +124,11 @@ test('settings expose refresh map but no regeneration action', () => {
   assert.match(html, /data-a="refresh_map"/);
   assert.doesNotMatch(html, /data-a="regenerate_map"/);
   assert.doesNotMatch(html, /mdi:map-refresh/);
+});
+
+test('map tools overlay does not intercept map pointer gestures', () => {
+  assert.match(SOURCE, /\.maptools\{[^}]*pointer-events:none/);
+  assert.match(SOURCE, /\.mapzoomtools \.iconbtn\{pointer-events:auto\}/);
 });
 
 test('map controls use a lock and reveal plus/minus only when unlocked', () => {
