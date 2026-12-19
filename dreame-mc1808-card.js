@@ -1,5 +1,5 @@
 /*!
-Dreame MC1808 Card v3.1.23 — Lovelace card for "Dreame MC1808 Card"
+Dreame MC1808 Card v3.1.24 — Lovelace card for "Dreame MC1808 Card"
 https://github.com/gfrantsau/dreame-mc1808-card
 
 v3.0.1
@@ -90,9 +90,12 @@ v3.1.22
 • Reprojects the last known robot coordinate onto newly refreshed map geometry instead of dropping the marker.
 v3.1.23
 • Keeps the last valid charging-station coordinate as a persistent fallback across map refreshes and temporary loss of the charger attribute.
+v3.1.24
+• Syncs the movement trail from the shared integration `image` entity so all devices render the same cleaning route.
+• Preserves local interpolation between shared trail updates without allowing one browser to diverge from the persisted route.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.23';
+const CARD_VERSION = '3.1.24';
 
 const HDR_H = 166;
 const TABS_H = 42;
@@ -543,7 +546,7 @@ class DreameMc1808Card extends HTMLElement {
     this._toastTimer = null; this._tick = null; this._hold = null; this._remoteActive = false;
     this._lastRefs = null;
     this._dispPos = null; this._posTarget = null; this._posAnim = null; this._posKind = 'none';
-    this._trailVac = []; this._trailState = null; this._suppressRasterPath = false; this._pendingCleanMapKey = null;
+    this._trailVac = []; this._trailState = null; this._trailSession = null; this._suppressRasterPath = false; this._pendingCleanMapKey = null;
     this._lastRobotVac = null;
     this._lastChargerVac = null;
     this._ro = null; this._composeRaf = null; this._posTick = null;
@@ -562,7 +565,7 @@ class DreameMc1808Card extends HTMLElement {
     this._ui.tab = ['clean', 'care', 'settings', 'manual'].includes(this._cfg.default_tab) ? this._cfg.default_tab : 'clean';
     this._vid = config.entity || null;
     this._resolvedAt = 0; this._cache = {}; this._lastRefs = null; this._built = false;
-    this._trailVac = []; this._trailState = null; this._suppressRasterPath = false; this._pendingCleanMapKey = null; this._lastRobotVac = null; this._lastChargerVac = null; this._dispPos = null; this._posTarget = null;
+    this._trailVac = []; this._trailState = null; this._trailSession = null; this._suppressRasterPath = false; this._pendingCleanMapKey = null; this._lastRobotVac = null; this._lastChargerVac = null; this._dispPos = null; this._posTarget = null;
     this.style.setProperty('--map-h', `${clamp(Number(this._cfg.map_height) || DEFAULT_MAP_H, 160, 520)}px`);
     if (this._hass) this._render();
   }
@@ -1086,11 +1089,36 @@ class DreameMc1808Card extends HTMLElement {
     return `${Math.floor(hh / 24)} ${this._lang === 'ru' ? 'дн.' : 'd'} ${this.t('ago')}`;
   }
 
+  _syncSharedTrail(img) {
+    const attrs = img?.attributes || {};
+    const shared = Array.isArray(attrs.movement_trail) ? attrs.movement_trail : null;
+    const session = attrs.movement_trail_session || null;
+    if (!shared) return;
+
+    const normalized = [];
+    for (const point of shared) {
+      const [x, y] = asXY(point);
+      if (Number.isFinite(x) && Number.isFinite(y)) normalized.push([x, y]);
+    }
+
+    if (session && session !== this._trailSession) {
+      this._trailSession = session;
+      this._trailVac = normalized;
+      this._trailState = null;
+      return;
+    }
+    if (session && !this._trailSession) this._trailSession = session;
+    if (!this._trailVac.length || normalized.length >= this._trailVac.length) {
+      this._trailVac = normalized;
+    }
+  }
+
   /* ================= MAP ================= */
   _syncMap() {
     const area = this.shadowRoot.getElementById('maparea');
     if (!area) return;
     const img = this._s('image');
+    this._syncSharedTrail(img);
     const hasMap = img && img.state !== 'unavailable' && img.attributes?.entity_picture;
     if (!hasMap) {
       this._teardownMap();
@@ -1650,8 +1678,6 @@ class DreameMc1808Card extends HTMLElement {
     const m = this._map;
     if (!m?.tf || !this.shadowRoot?.getElementById('robotg')) return;
     const state = this._state;
-    const previousTrailState = this._trailState;
-    if (state === 'cleaning' && !['cleaning', 'paused'].includes(previousTrailState)) this._trailVac = [];
     this._trailState = state;
     if (state === 'cleaning' || state === 'returning') {
       const vp = this._posVac();

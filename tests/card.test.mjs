@@ -54,8 +54,8 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.23', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.23';/);
+test('version is patch release 3.1.24', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.24';/);
 });
 
 test('Zone context shows selected state and Clear instead of coordinates', () => {
@@ -336,6 +336,48 @@ test('last charger coordinate is used when the charger attribute is temporarily 
   assert.deepEqual(Array.from(card._chargerVac()), [12, 34]);
   card._hass.states['image.test'] = { attributes: { charger: { x: 20, y: 30 } } };
   assert.deepEqual(Array.from(card._chargerVac()), [20, 30]);
+});
+
+test('shared movement trail is used so different card clients render the same route', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._trailVac = [[1, 2]];
+  card._trailSession = 'old';
+  card._syncSharedTrail({
+    attributes: {
+      movement_trail_session: 'new',
+      movement_trail: [[10, 20], [30, 40]],
+    },
+  });
+  assert.equal(card._trailSession, 'new');
+  assert.deepEqual(Array.from(card._trailVac), [[10, 20], [30, 40]]);
+
+  card._syncSharedTrail({
+    attributes: {
+      movement_trail_session: 'new',
+      movement_trail: [[10, 20], [30, 40], [50, 60]],
+    },
+  });
+  assert.deepEqual(Array.from(card._trailVac), [[10, 20], [30, 40], [50, 60]]);
+});
+
+test('joining an active cleaning session does not erase the shared trail during position polling', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._map = { tf: { fwd: (x, y) => [x, y] }, floorBox: [0, 0, 200, 200] };
+  card._vid = 'vacuum.test';
+  card._hass = { states: { 'vacuum.test': { state: 'cleaning', attributes: {} } } };
+  card._trailVac = [[10, 20], [30, 40]];
+  card._trailSession = 'session-1';
+  card._trailState = 'cleaning';
+  card._resolveRobot = () => ({ p: [40, 50], kind: 'live' });
+  card._posTarget = [30, 40];
+  card._dispPos = [30, 40];
+  card._startPosAnim = () => {};
+  card._updateMarker = () => {};
+  card.shadowRoot = { getElementById: () => ({}) };
+  card._updateLivePosition();
+  assert.ok(card._trailVac.length >= 2);
 });
 
 test('last robot coordinate is used when the current live position is temporarily missing', () => {
