@@ -54,8 +54,8 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.13', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3\.1\.13';/);
+test('version is patch release 3.1.14', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.14';/);
 });
 
 test('Zone context shows selected state and Clear instead of coordinates', () => {
@@ -285,4 +285,26 @@ test('configuration clamps map height and accepts the current visual-editor keys
   assert.equal(card._cfg.name, 'Test');
   assert.equal(card._cfg.default_tab, 'care');
   assert.equal(card._cfg.show_manual, false);
+});
+
+
+test('Control tab uses the requested labels and state-specific instruction', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._cfg = { language: 'en' };
+  card._hass = { language: 'en' };
+  card._ui = { speed: 'normal' };
+
+  card._remoteActive = false;
+  const inactive = card._htmlManual();
+  assert.match(inactive, /Press a direction button to activate control mode/);
+  assert.match(inactive, /Exit control mode/);
+  assert.doesNotMatch(inactive, /Press and hold a direction button to move the robot/);
+
+  card._remoteActive = true;
+  const active = card._htmlManual();
+  assert.match(active, /Press and hold a direction button to move the robot/);
+  assert.match(active, /Exit control mode/);
+  assert.doesNotMatch(active, /Press a direction button to activate control mode/);
+  assert.doesNotMatch(active, /Exit manual mode/);
 });
