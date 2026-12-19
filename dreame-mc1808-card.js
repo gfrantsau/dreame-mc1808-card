@@ -1,5 +1,5 @@
 /*!
-Dreame MC1808 Card v3.1.32 — Lovelace card for "Dreame MC1808 Card"
+Dreame MC1808 Card v3.1.33 — Lovelace card for "Dreame MC1808 Card"
 https://github.com/gfrantsau/dreame-mc1808-card
 
 v3.0.1
@@ -95,6 +95,9 @@ v3.1.25
 v3.1.24
 • Syncs the movement trail from the shared integration `image` entity so all devices render the same cleaning route.
 • Preserves local interpolation between shared trail updates without allowing one browser to diverge from the persisted route.
+v3.1.33
+• Release automation now runs only from the release-branch creation event, eliminating duplicate push-triggered release runs after the temporary branch is created.
+
 v3.1.32
 • Latches the charging-station coordinate for the lifetime of the card instance so map-frame coordinate jitter cannot visually move the dock marker.
 
@@ -113,7 +116,7 @@ v3.1.27
 • Keeps stale raster PATH hidden once shared trail mode has started.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.32';
+const CARD_VERSION = '3.1.33';
 
 const HDR_H = 166;
 const TABS_H = 42;
