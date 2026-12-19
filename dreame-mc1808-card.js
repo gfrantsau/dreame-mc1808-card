@@ -1629,29 +1629,103 @@ class DreameMc1808Card extends HTMLElement {
     return d;
   }
 
+  _trailBehindRobot(points) {
+    if (
+      this._state !== 'cleaning'
+      || this._posKind !== 'live'
+      || !this._dispPos
+      || points.length < 2
+    ) {
+      return points;
+    }
+
+    const robot = this._dispPos;
+    const lag = 8 / this._cssScale();
+    let best = null;
+    let travelled = 0;
+
+    for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1];
+      const b = points[i];
+      const dx = b[0] - a[0];
+      const dy = b[1] - a[1];
+      const len = Math.hypot(dx, dy);
+
+      if (len <= 0.001) continue;
+
+      const t = clamp(
+        ((robot[0] - a[0]) * dx + (robot[1] - a[1]) * dy) / (len * len),
+        0,
+        1,
+      );
+      const px = a[0] + dx * t;
+      const py = a[1] + dy * t;
+      const distance = Math.hypot(robot[0] - px, robot[1] - py);
+
+      if (!best || distance < best.distance) {
+        best = { segment: i, t, distance, travelled };
+      }
+
+      travelled += len;
+    }
+
+    if (!best) return points;
+
+    const a = points[best.segment - 1];
+    const b = points[best.segment];
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const len = Math.hypot(dx, dy);
+    const target = Math.max(0, best.travelled + best.t * len - lag);
+
+    const clipped = [points[0]];
+    let accumulated = 0;
+
+    for (let i = 1; i < points.length; i++) {
+      const from = points[i - 1];
+      const to = points[i];
+      const sx = to[0] - from[0];
+      const sy = to[1] - from[1];
+      const segmentLength = Math.hypot(sx, sy);
+
+      if (segmentLength <= 0.001) continue;
+
+      if (accumulated + segmentLength >= target) {
+        const t = clamp((target - accumulated) / segmentLength, 0, 1);
+        const end = [
+          from[0] + sx * t,
+          from[1] + sy * t,
+        ];
+        if (Math.hypot(end[0] - clipped.at(-1)[0], end[1] - clipped.at(-1)[1]) > 0.25) {
+          clipped.push(end);
+        }
+        break;
+      }
+
+      clipped.push([...to]);
+      accumulated += segmentLength;
+    }
+
+    return clipped;
+  }
+
   _updateTrailOverlay() {
     const m = this._map;
     const g = this.shadowRoot.getElementById('trailg');
     if (!m?.tf || !g) return;
-    const points = [];
+
+    const canonical = [];
     for (const vac of this._trailVac) {
       const p = m.tf.fwd(vac[0], vac[1]);
-      if (this._inPlan(p[0], p[1])) points.push(p);
+      if (this._inPlan(p[0], p[1])) canonical.push(p);
     }
 
-    const moving = this._state === 'cleaning' || this._state === 'returning';
-    if (moving && this._dispPos) {
-      if (points.length) {
-        const last = points.at(-1);
-        if (Math.hypot(this._dispPos[0] - last[0], this._dispPos[1] - last[1]) > 0.5) {
-          points.push([...this._dispPos]);
-        }
-      }
-    }
+    const points = this._trailBehindRobot(canonical);
     if (points.length < 2) {
       g.innerHTML = '';
       return;
     }
+
     const d = this._smoothSvgPath(points);
     const s = this._cssScale();
     const band = 8 / s;
