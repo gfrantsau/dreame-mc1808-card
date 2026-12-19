@@ -50,9 +50,11 @@ v3.1.7
 • Restored the release-branch creation flow as the single automatic release trigger so main and published releases use the same release path.
 v3.1.8
 • Fixed live robot movement on the map by updating the position independently from the full card render and smoothly retargeting the SVG marker.
+v3.1.9
+• Finalized the live-position fix with green regression tests, synchronized package metadata, and a release gate that runs the test suite before publishing.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.8';
+const CARD_VERSION = '3.1.9';
 
 const HDR_H = 166;
 const TABS_H = 42;

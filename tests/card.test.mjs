@@ -54,8 +54,8 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.8', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3\.1\.8';/);
+test('version is patch release 3.1.9', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3\.1\.9';/);
 });
 
 test('Zone context shows selected state and Clear instead of coordinates', () => {
@@ -187,7 +187,7 @@ test('live position updater retargets the robot marker without a full card rende
 
   card._updateLivePosition();
 
-  assert.deepEqual(card._posTarget, [40, 55]);
+  assert.deepEqual(Array.from(card._posTarget), [40, 55]);
   assert.equal(card._posKind, 'live');
   assert.equal(animations, 1);
 });

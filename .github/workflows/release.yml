@@ -76,6 +76,9 @@ jobs:
             exit 1
           fi
 
+      - name: Run tests before publishing
+        run: npm test
+
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
