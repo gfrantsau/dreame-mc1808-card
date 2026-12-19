@@ -1,5 +1,5 @@
 /*!
-Dreame MC1808 Card v3.0.3 — Lovelace card for "Dreame MC1808 Local"
+Dreame MC1808 Card v3.0.7 — Lovelace card for "Dreame MC1808 Local"
 https://github.com/gfrantsau/dreame-mc1808-local
 
 v3.0.1
@@ -18,9 +18,12 @@ v3.0.3
 • Settings tab: DND time pickers rebuilt — native appearance removed, flex-wrap
   layout with min-width:0 so the fields never overlap or overflow the card on
   narrow/mobile screens.
+v3.0.7
+• Clean, Care, Settings and Manual tabs now use explicit equal-width layout cells.
+• Tab labels and icons remain centered within the same-width cells on all card widths.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.0.6';
+const CARD_VERSION = '3.0.7';
 
 const HDR_H = 166;
 const TABS_H = 42;
