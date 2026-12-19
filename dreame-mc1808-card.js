@@ -1,5 +1,5 @@
 /*!
-Dreame MC1808 Card v3.1.27 — Lovelace card for "Dreame MC1808 Card"
+Dreame MC1808 Card v3.1.32 — Lovelace card for "Dreame MC1808 Card"
 https://github.com/gfrantsau/dreame-mc1808-card
 
 v3.0.1
@@ -95,6 +95,9 @@ v3.1.25
 v3.1.24
 • Syncs the movement trail from the shared integration `image` entity so all devices render the same cleaning route.
 • Preserves local interpolation between shared trail updates without allowing one browser to diverge from the persisted route.
+v3.1.32
+• Latches the charging-station coordinate for the lifetime of the card instance so map-frame coordinate jitter cannot visually move the dock marker.
+
 v3.1.30
 • Rebuilt trail rendering around the integration-owned session and canonical movement points.
 • The card no longer invents a trail origin at the charging station or appends browser-local movement points.
@@ -110,7 +113,7 @@ v3.1.27
 • Keeps stale raster PATH hidden once shared trail mode has started.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.31';
+const CARD_VERSION = '3.1.32';
 
 const HDR_H = 166;
 const TABS_H = 42;
@@ -1337,9 +1340,13 @@ class DreameMc1808Card extends HTMLElement {
   _chargerVac() {
     let ch = this._s('image')?.attributes?.charger;
     if (Array.isArray(ch)) ch = { x: ch[0], y: ch[1] };
-    if (ch && typeof ch.x === 'number' && typeof ch.y === 'number') {
+    if (
+      !this._lastChargerVac
+      && ch
+      && typeof ch.x === 'number'
+      && typeof ch.y === 'number'
+    ) {
       this._lastChargerVac = [ch.x, ch.y];
-      return [...this._lastChargerVac];
     }
     return this._lastChargerVac ? [...this._lastChargerVac] : null;
   }
