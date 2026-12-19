@@ -95,6 +95,10 @@ v3.1.25
 v3.1.24
 • Syncs the movement trail from the shared integration `image` entity so all devices render the same cleaning route.
 • Preserves local interpolation between shared trail updates without allowing one browser to diverge from the persisted route.
+v3.1.29
+• Renders a continuous live trail segment between the latest shared point and the interpolated robot position while the robot is moving.
+• Anchors the charging-station marker to the last stable map pixel position so small transform recalculations cannot make it jump.
+
 v3.1.28
 • Removed the map color-wave/sweep effect completely, including its CSS animation and runtime DOM element.
 
@@ -104,7 +108,7 @@ v3.1.27
 • Keeps stale raster PATH hidden once shared trail mode has started.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.28';
+const CARD_VERSION = '3.1.29';
 
 const HDR_H = 166;
 const TABS_H = 42;
@@ -550,9 +554,11 @@ class DreameMc1808Card extends HTMLElement {
     this._toastTimer = null; this._tick = null; this._hold = null; this._remoteActive = false;
     this._lastRefs = null;
     this._dispPos = null; this._posTarget = null; this._posAnim = null; this._posKind = 'none';
-    this._trailVac = []; this._trailState = null; this._trailSession = null; this._suppressRasterPath = false; this._pendingCleanMapKey = null;
+    this._trailVac = []; this._trailState = null; this._trailSession = null; this._trailAnchorVac = null; this._suppressRasterPath = false; this._pendingCleanMapKey = null;
     this._lastRobotVac = null;
     this._lastChargerVac = null;
+    this._lastChargerPx = null;
+    this._chargerGeometryStable = false;
     this._ro = null; this._composeRaf = null; this._posTick = null;
   }
 
@@ -569,7 +575,7 @@ class DreameMc1808Card extends HTMLElement {
     this._ui.tab = ['clean', 'care', 'settings', 'manual'].includes(this._cfg.default_tab) ? this._cfg.default_tab : 'clean';
     this._vid = config.entity || null;
     this._resolvedAt = 0; this._cache = {}; this._lastRefs = null; this._built = false;
-    this._trailVac = []; this._trailState = null; this._trailSession = null; this._suppressRasterPath = false; this._pendingCleanMapKey = null; this._lastRobotVac = null; this._lastChargerVac = null; this._dispPos = null; this._posTarget = null;
+    this._trailVac = []; this._trailState = null; this._trailSession = null; this._trailAnchorVac = null; this._suppressRasterPath = false; this._pendingCleanMapKey = null; this._lastRobotVac = null; this._lastChargerVac = null; this._lastChargerPx = null; this._chargerGeometryStable = false; this._dispPos = null; this._posTarget = null;
     this.style.setProperty('--map-h', `${clamp(Number(this._cfg.map_height) || DEFAULT_MAP_H, 160, 520)}px`);
     if (this._hass) this._render();
   }
@@ -1086,6 +1092,7 @@ class DreameMc1808Card extends HTMLElement {
     if (session && session !== this._trailSession) {
       this._trailSession = session;
       this._trailVac = normalized;
+      this._trailAnchorVac = normalized[0] ? [...normalized[0]] : this._chargerVac() || this._posVac();
       this._trailState = null;
       this._suppressRasterPath = true;
       this._pendingCleanMapKey = this._mapKey;
@@ -1155,6 +1162,8 @@ class DreameMc1808Card extends HTMLElement {
         && Math.abs(previousMap.crop.y - this._map.crop.y) <= 2
         && Math.abs(previousMap.crop.w - this._map.crop.w) <= 2
         && Math.abs(previousMap.crop.h - this._map.crop.h) <= 2;
+      this._chargerGeometryStable = stableGeometry;
+      if (!stableGeometry) this._lastChargerPx = null;
       if (!stableGeometry) {
         this._stopPosAnim();
         if (this._lastRobotVac && this._map?.tf) {
@@ -1653,9 +1662,17 @@ class DreameMc1808Card extends HTMLElement {
       const p = m.tf.fwd(vac[0], vac[1]);
       if (this._inPlan(p[0], p[1])) points.push(p);
     }
-    if ((this._state === 'cleaning' || this._state === 'returning') && this._dispPos) {
+
+    const moving = this._state === 'cleaning' || this._state === 'returning';
+    if (moving && this._dispPos) {
+      if (!points.length && this._trailAnchorVac) {
+        const anchor = m.tf.fwd(this._trailAnchorVac[0], this._trailAnchorVac[1]);
+        if (this._inPlan(anchor[0], anchor[1]) || this._inCrop(anchor[0], anchor[1])) points.push(anchor);
+      }
       const last = points.at(-1);
-      if (!last || Math.hypot(this._dispPos[0] - last[0], this._dispPos[1] - last[1]) > 0.5) points.push([...this._dispPos]);
+      if (!last || Math.hypot(this._dispPos[0] - last[0], this._dispPos[1] - last[1]) > 0.5) {
+        points.push([...this._dispPos]);
+      }
     }
     if (points.length < 2) {
       g.innerHTML = '';
@@ -1744,10 +1761,16 @@ class DreameMc1808Card extends HTMLElement {
 
     const ch = this._chargerVac();
     let dockPx = null;
-    if (m.tf && ch) {
+
+    if (this._chargerGeometryStable && this._lastChargerPx && this._inCrop(this._lastChargerPx[0], this._lastChargerPx[1])) {
+      dockPx = [...this._lastChargerPx];
+    }
+
+    if (!dockPx && m.tf && ch) {
       const [du, dv] = m.tf.fwd(ch[0], ch[1]);
       if (this._inPlan(du, dv) || this._inCrop(du, dv)) dockPx = [du, dv];
     }
+
     if (!dockPx && m.sprites.length) {
       const [cx, cy] = ch && m.tf ? m.tf.fwd(ch[0], ch[1]) : [m.sprites[0].cx, m.sprites[0].cy];
       const sprite = m.sprites.reduce((best, candidate) => {
@@ -1758,6 +1781,8 @@ class DreameMc1808Card extends HTMLElement {
       }, null);
       if (sprite) dockPx = [sprite.cx, sprite.cy];
     }
+
+    if (dockPx) this._lastChargerPx = [...dockPx];
     if (dockPx) {
       const r = 9 / s;
       out += `<g transform="translate(${dockPx[0].toFixed(2)} ${dockPx[1].toFixed(2)})">
