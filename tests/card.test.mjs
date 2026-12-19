@@ -676,7 +676,7 @@ test('page reload immediately reveals a persisted completed session trail', () =
 
   assert.equal(card._trailSession, 'previous-session');
   assert.equal(card._trailVisibleCount, 3);
-  assert.deepEqual(card._trailVac, [[10, 10], [20, 20], [30, 30]]);
+  assert.equal(JSON.stringify(card._trailVac), JSON.stringify([[10, 10], [20, 20], [30, 30]]));
 });
 
 
