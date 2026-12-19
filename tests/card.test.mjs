@@ -54,8 +54,8 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.18', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.18';/);
+test('version is patch release 3.1.19', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.19';/);
 });
 
 test('Zone context shows selected state and Clear instead of coordinates', () => {
@@ -297,6 +297,40 @@ test('configuration clamps map height and accepts the current visual-editor keys
 });
 
 
+
+test('Fast Control scales velocity but keeps rotation within the service limit', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._ui = { speed: 'fast', tab: 'manual' };
+  card._hold = null;
+  const calls = [];
+  card._ext = (name, data) => { calls.push({ name, data }); return Promise.resolve(); };
+  card._render = () => {};
+  card._onHoldEnd = () => {};
+  card._onHoldStart({
+    preventDefault() {},
+    target: { closest: () => ({ dataset: { hold: 'left' }, classList: { add() {} }, setPointerCapture() {} }) },
+  });
+  assert.equal(calls[0].name, 'remote_control_start');
+  assert.equal(calls[0].data.speed, 87);
+  assert.equal(calls[0].data.angle, -120);
+});
+
+test('robot marker pulse is always rendered', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  const robotg = { innerHTML: '' };
+  card.shadowRoot = { getElementById: (id) => id === 'robotg' ? robotg : null };
+  card._map = { crop: { x: 0, y: 0, w: 200, h: 200 } };
+  card._dispPos = [50, 60];
+  card._posKind = 'stale';
+  card._state = 'docked';
+  card._cssScale = () => 1;
+  card._updateTrailOverlay = () => {};
+  card._updateMarker();
+  assert.match(robotg.innerHTML, /<animate attributeName="r"/);
+  assert.match(robotg.innerHTML, /repeatCount="indefinite"/);
+});
 
 test('Control tab no longer renders spin controls', () => {
   const { Card } = loadCardClass();

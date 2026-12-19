@@ -1,5 +1,5 @@
 /*!
-Dreame MC1808 Card v3.1.18 — Lovelace card for "Dreame MC1808 Card"
+Dreame MC1808 Card v3.1.19 — Lovelace card for "Dreame MC1808 Card"
 https://github.com/gfrantsau/dreame-mc1808-card
 
 v3.0.1
@@ -77,9 +77,12 @@ v3.1.17
 • Removed the LIVE badge from the map while keeping the Mapping badge for initial map discovery.
 v3.1.18
 • Removed the obsolete Spin rotation regression test after removing the Spin controls.
+v3.1.19
+• Fixed Fast Control so it scales only movement speed; rotation remains within the MC1808 -120…120 degree limit.
+• Made the robot-map pulse indicator permanent instead of showing it only during live cleaning.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.18';
+const CARD_VERSION = '3.1.19';
 
 const HDR_H = 166;
 const TABS_H = 42;
@@ -1664,13 +1667,12 @@ class DreameMc1808Card extends HTMLElement {
     const c = m.crop;
     const rx = clamp(this._dispPos[0], c.x + ring * 0.6, c.x + c.w - ring * 0.6);
     const ry = clamp(this._dispPos[1], c.y + ring * 0.6, c.y + c.h - ring * 0.6);
-    const live = this._state === 'cleaning' && this._posKind === 'live';
     this._updateTrailOverlay();
     const stale = this._posKind === 'stale';
     g.innerHTML = `<g transform="translate(${rx.toFixed(2)} ${ry.toFixed(2)})" opacity="${stale ? '.55' : '1'}">
       <circle r="${ring.toFixed(2)}" fill="none" stroke="var(--acc)" stroke-width="${sw.toFixed(2)}" opacity=".85"
         ${stale ? `stroke-dasharray="${(3 / s).toFixed(2)} ${(3 / s).toFixed(2)}"` : ''}>
-        ${live ? `<animate attributeName="r" values="${(ring * 0.75).toFixed(2)};${(ring * 1.7).toFixed(2)}" dur="1.8s" repeatCount="indefinite"/><animate attributeName="opacity" values=".85;0" dur="1.8s" repeatCount="indefinite"/>` : ''}
+        <animate attributeName="r" values="${(ring * 0.75).toFixed(2)};${(ring * 1.7).toFixed(2)}" dur="1.8s" repeatCount="indefinite"/><animate attributeName="opacity" values=".85;0" dur="1.8s" repeatCount="indefinite"/>
       </circle>
       <circle r="${dot.toFixed(2)}" fill="var(--acc)" stroke="#fff" stroke-width="${sw.toFixed(2)}"/>
     </g>`;
@@ -1879,7 +1881,7 @@ class DreameMc1808Card extends HTMLElement {
     const base = MANUAL_BASE[el.dataset.hold];
     if (!base) return;
     const f = this._speedFactor();
-    const cfg = { velocity: Math.round(base.velocity * f), rotation: Math.round(base.rotation * f) };
+    const cfg = { velocity: Math.round(base.velocity * f), rotation: clamp(Math.round(base.rotation), -120, 120) };
     el.setPointerCapture?.(e.pointerId);
     el.classList.add('down');
     this._stopHold(false);
