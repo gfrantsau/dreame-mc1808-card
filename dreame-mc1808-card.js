@@ -1725,7 +1725,7 @@ class DreameMc1808Card extends HTMLElement {
     if (!this._posTarget) {
       this._posTarget = [...next];
       this._dispPos = [...next];
-      if (!moved && trailTargetIndex >= 0) this._commitReachedTrailPoint(trailTargetIndex);
+      if (trailTargetIndex >= 0) this._commitReachedTrailPoint(trailTargetIndex);
       this._updateMarker();
       return;
     }
