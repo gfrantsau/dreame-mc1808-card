@@ -28,7 +28,7 @@ v3.0.9
 • Room count and position/status text are removed from the line directly below the map.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.0.8';
+const CARD_VERSION = '3.0.9';
 
 const HDR_H = 166;
 const TABS_H = 42;
