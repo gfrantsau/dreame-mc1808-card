@@ -2,6 +2,8 @@
 Dreame MC1808 Card v3.1.36 — Lovelace card for "Dreame MC1808 Card"
 https://github.com/gfrantsau/dreame-mc1808-card
 
+v3.1.37
+• Replaced the map refresh control with a lock toggle. When unlocked, vertical +/− controls appear under the lock and resize the map around its center.
 v3.1.36
 • Movement trail acknowledgement is now strictly sequential: a newly received route point is revealed only after the robot reaches that exact point. The rendered route starts at the latched charging station and never guesses an older point during backtracking.
 v3.1.35
@@ -122,12 +124,15 @@ v3.1.27
 • Keeps stale raster PATH hidden once shared trail mode has started.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.36';
+const CARD_VERSION = '3.1.37';
 
 const HDR_H = 166;
 const TABS_H = 42;
 const CLEAN_FIXED = 384;
 const DEFAULT_MAP_H = 240;
+const MAP_ZOOM_MIN = 0.7;
+const MAP_ZOOM_MAX = 2.5;
+const MAP_ZOOM_STEP = 0.1;
 
 const MAP_OUTSIDE = [19, 87, 148];
 const SURF_A = [15, 21, 35];
@@ -443,7 +448,9 @@ ha-icon{--mdc-icon-size:20px;display:inline-flex}
 .nomap ha-icon{--mdc-icon-size:42px;opacity:.5}
 .nomap b{display:block;margin-top:8px;color:var(--ink);font-weight:600}
 .nomap small{display:block;margin-top:4px;font-size:12px}
-.maptools{position:absolute;top:10px;right:10px;display:flex;gap:6px;z-index:3}
+.maptools{position:absolute;top:10px;right:10px;display:flex;align-items:flex-start;gap:6px;z-index:3}
+ .mapzoomtools{display:flex;flex-direction:column;gap:6px}
+ .mapzoomtools .iconbtn{flex:none}
 .badge{display:flex;align-items:center;gap:6px;padding:0 10px;height:32px;border-radius:11px;font-size:10.5px;font-weight:800;letter-spacing:.7px;
   color:var(--ok);background:rgba(10,15,26,.72);backdrop-filter:blur(8px);box-shadow:0 0 0 1px color-mix(in srgb,var(--ok) 34%,transparent) inset}
 .badge.map{color:var(--warn);box-shadow:0 0 0 1px color-mix(in srgb,var(--warn) 34%,transparent) inset}
@@ -563,7 +570,7 @@ class DreameMc1808Card extends HTMLElement {
     this.attachShadow({ mode: 'open' });
     this._cfg = null; this._hass = null; this._vid = null;
     this._ents = {}; this._resolvedAt = 0;
-    this._ui = { tab: 'clean', mode: 'all', sel: [], zone: null, roomRep: null, zoneRep: null, armed: null, mapBusy: false, speed: 'normal' };
+    this._ui = { tab: 'clean', mode: 'all', sel: [], zone: null, roomRep: null, zoneRep: null, armed: null, mapBusy: false, speed: 'normal', mapToolsOpen: false, mapZoom: 1 };
     this._map = null; this._mapKey = null; this._cache = {}; this._built = false;
     this._toastTimer = null; this._tick = null; this._hold = null; this._remoteActive = false;
     this._lastRefs = null;
@@ -586,6 +593,8 @@ class DreameMc1808Card extends HTMLElement {
     this._cfg = { language: 'auto', default_tab: 'clean', show_manual: true, map_height: DEFAULT_MAP_H, ...config };
     this._ui.tab = ['clean', 'care', 'settings', 'manual'].includes(this._cfg.default_tab) ? this._cfg.default_tab : 'clean';
     this._vid = config.entity || null;
+    this._ui.mapToolsOpen = false;
+    this._ui.mapZoom = 1;
     this._resolvedAt = 0; this._cache = {}; this._lastRefs = null; this._built = false;
     this._trailVac = []; this._trailSession = null; this._trailVisibleCount = 0; this._trailPendingTargetIndex = -1; this._suppressRasterPath = false; this._lastRobotVac = null; this._lastChargerVac = null; this._dispPos = null; this._posTarget = null;
     this.style.setProperty('--map-h', `${clamp(Number(this._cfg.map_height) || DEFAULT_MAP_H, 160, 520)}px`);
@@ -1567,33 +1576,57 @@ class DreameMc1808Card extends HTMLElement {
     const badge = mapping ? `<span class="badge map"><i></i>${this.t('mapping')}</span>` : '';
     const c = m.crop;
     this._cache.maparea = null;
+    const controlsOpen = !!this._ui.mapToolsOpen;
+    const zoom = Number.isFinite(this._ui.mapZoom) ? this._ui.mapZoom : 1;
+    const lockIcon = controlsOpen ? 'mdi:lock-open-variant' : 'mdi:lock';
+    const zoomControls = controlsOpen
+      ? `<button class="iconbtn" data-a="map_zoom_in" ${zoom >= MAP_ZOOM_MAX ? 'disabled' : ''} title="Zoom in" aria-label="Zoom in"><ha-icon icon="mdi:plus"></ha-icon></button>
+         <button class="iconbtn" data-a="map_zoom_out" ${zoom <= MAP_ZOOM_MIN ? 'disabled' : ''} title="Zoom out" aria-label="Zoom out"><ha-icon icon="mdi:minus"></ha-icon></button>`
+      : '';
     this.shadowRoot.getElementById('maparea').innerHTML =
-      `<div class="maptools">${badge}<button class="iconbtn ${this._ui.mapBusy ? 'spin' : ''}" data-a="refresh_map" ${this._ents.b_refresh_map ? '' : 'hidden'} title="${esc(this.t('refresh_map'))}"><ha-icon icon="mdi:refresh"></ha-icon></button></div>
+      `<div class="maptools">${badge}<div class="mapzoomtools">
+         <button class="iconbtn" data-a="map_tools_toggle" title="${controlsOpen ? 'Lock map controls' : 'Unlock map controls'}" aria-label="${controlsOpen ? 'Lock map controls' : 'Unlock map controls'}"><ha-icon icon="${lockIcon}"></ha-icon></button>
+         ${zoomControls}
+       </div></div>
        <div class="mapwrap ${cls}" id="mapwrap"><canvas id="mcv"></canvas><svg id="mov" viewBox="${c.x} ${c.y} ${c.w} ${c.h}" preserveAspectRatio="none"></svg></div>
        <div class="maphint" id="maphint"></div>`;
     const wrap = this.shadowRoot.getElementById('mapwrap');
-    const fit = () => {
-      const area = this.shadowRoot.getElementById('maparea');
-      const mm = this._map;
-      if (!area || !mm || !mm.crop) return;
-      const aw = area.clientWidth - 20, ah = area.clientHeight - 20;
-      if (aw <= 0 || ah <= 0) return;
-      const s = Math.min(aw / mm.crop.w, ah / mm.crop.h);
-      const w = Math.max(8, mm.crop.w * s), h = Math.max(8, mm.crop.h * s);
-      wrap.style.width = `${w}px`; wrap.style.height = `${h}px`;
-      wrap.style.left = `${(area.clientWidth - w) / 2}px`;
-      wrap.style.top = `${(area.clientHeight - h) / 2}px`;
-      this._scheduleCompose();
-    };
-    fit();
+    this._fitMapWrap();
     if (typeof ResizeObserver !== 'undefined') {
-      this._ro = new ResizeObserver(() => { fit(); this._paintOverlay(); });
+      this._ro = new ResizeObserver(() => { this._fitMapWrap(); this._paintOverlay(); });
       this._ro.observe(this.shadowRoot.getElementById('maparea'));
     }
     wrap.addEventListener('pointerdown', (e) => this._mapDown(e));
     wrap.addEventListener('pointermove', (e) => this._mapMove(e));
     wrap.addEventListener('pointerup', () => this._mapUp());
     wrap.addEventListener('pointercancel', () => this._mapUp());
+  }
+
+  _fitMapWrap() {
+    const area = this.shadowRoot.getElementById('maparea');
+    const wrap = this.shadowRoot.getElementById('mapwrap');
+    const mm = this._map;
+    if (!area || !wrap || !mm?.crop) return;
+    const aw = area.clientWidth - 20, ah = area.clientHeight - 20;
+    if (aw <= 0 || ah <= 0) return;
+    const s = Math.min(aw / mm.crop.w, ah / mm.crop.h);
+    const zoom = clamp(Number(this._ui.mapZoom) || 1, MAP_ZOOM_MIN, MAP_ZOOM_MAX);
+    const w = Math.max(8, mm.crop.w * s * zoom);
+    const h = Math.max(8, mm.crop.h * s * zoom);
+    wrap.style.width = `${w}px`;
+    wrap.style.height = `${h}px`;
+    wrap.style.left = `${(area.clientWidth - w) / 2}px`;
+    wrap.style.top = `${(area.clientHeight - h) / 2}px`;
+    this._scheduleCompose();
+  }
+
+  _changeMapZoom(delta) {
+    const current = clamp(Number(this._ui.mapZoom) || 1, MAP_ZOOM_MIN, MAP_ZOOM_MAX);
+    const next = clamp(Math.round((current + delta) * 10) / 10, MAP_ZOOM_MIN, MAP_ZOOM_MAX);
+    if (next === current) return;
+    this._ui.mapZoom = next;
+    this._fitMapWrap();
+    this._paintOverlay();
   }
 
   _cssScale() {
@@ -1939,6 +1972,14 @@ class DreameMc1808Card extends HTMLElement {
       case 'locate': this._f(this._vac('locate')); this._toast(this.t('started')); break;
       case 'toggle': this._f(this._toggle(v)); break;
       case 'sound': this._f(this._press('b_sound')); break;
+      case 'map_tools_toggle':
+        this._ui.mapToolsOpen = !this._ui.mapToolsOpen;
+        this._buildMapDom();
+        this._scheduleCompose();
+        this._paintOverlay();
+        break;
+      case 'map_zoom_in': this._changeMapZoom(MAP_ZOOM_STEP); break;
+      case 'map_zoom_out': this._changeMapZoom(-MAP_ZOOM_STEP); break;
       case 'refresh_map': this._refreshMap(); break;
       case 'reset':
         if (ui.armed === v) { ui.armed = null; this._f(this._press(v)); this._toast(this.t('started')); }
