@@ -1,5 +1,5 @@
 /*!
-Dreame MC1808 Card v3.1.19 — Lovelace card for "Dreame MC1808 Card"
+Dreame MC1808 Card v3.1.20 — Lovelace card for "Dreame MC1808 Card"
 https://github.com/gfrantsau/dreame-mc1808-card
 
 v3.0.1
@@ -80,9 +80,11 @@ v3.1.18
 v3.1.19
 • Fixed Fast Control so it scales only movement speed; rotation remains within the MC1808 -120…120 degree limit.
 • Made the robot-map pulse indicator permanent instead of showing it only during live cleaning.
+v3.1.20
+• Fixed the pulse regression test to use a Home Assistant state stub instead of assigning the read-only `_state` property.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.19';
+const CARD_VERSION = '3.1.20';
 
 const HDR_H = 166;
 const TABS_H = 42;

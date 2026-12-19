@@ -54,8 +54,8 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.19', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.19';/);
+test('version is patch release 3.1.20', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.20';/);
 });
 
 test('Zone context shows selected state and Clear instead of coordinates', () => {
@@ -324,7 +324,8 @@ test('robot marker pulse is always rendered', () => {
   card._map = { crop: { x: 0, y: 0, w: 200, h: 200 } };
   card._dispPos = [50, 60];
   card._posKind = 'stale';
-  card._state = 'docked';
+  card._vid = 'vacuum.test';
+  card._hass = { states: { 'vacuum.test': { state: 'docked', attributes: {} } } };
   card._cssScale = () => 1;
   card._updateTrailOverlay = () => {};
   card._updateMarker();
