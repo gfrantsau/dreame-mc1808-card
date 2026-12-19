@@ -1,5 +1,5 @@
 /*!
-Dreame MC1808 Card v3.0.9 — Lovelace card for "Dreame MC1808 Local"
+Dreame MC1808 Card v3.1.0 — Lovelace card for "Dreame MC1808 Local"
 https://github.com/gfrantsau/dreame-mc1808-local
 
 v3.0.1
@@ -26,9 +26,12 @@ v3.0.8
 v3.0.9
 • Clean map footer now shows only the map update age, using the format "Map updated just now" / "Map updated 1 minute ago".
 • Room count and position/status text are removed from the line directly below the map.
+v3.1.0
+• Clean, Care, Settings and Manual tab underlines now use the same width, with each label centered over its underline.
+• Overall wear now uses the same fixed consumable colors as the Main brush, Side brush and Filter gauges.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.0.9';
+const CARD_VERSION = '3.1.0';
 
 const HDR_H = 166;
 const TABS_H = 42;
@@ -326,7 +329,7 @@ ha-icon{--mdc-icon-size:20px;display:inline-flex}
 .tab ha-icon{--mdc-icon-size:18px;flex:none}
 .tab .tlbl{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .tab.on{color:var(--acc)}
-.tab.on::after{content:'';position:absolute;left:50%;transform:translateX(-50%);bottom:-1px;width:min(calc(100% - 12px),calc(var(--tw,100px) + 12px));max-width:100%;height:3px;border-radius:3px 3px 0 0;background:var(--acc)}
+.tab.on::after{content:'';position:absolute;left:50%;transform:translateX(-50%);bottom:-1px;width:min(96px,calc(100% - 8px));height:3px;border-radius:3px 3px 0 0;background:var(--acc)}
 @media (max-width:400px){.tabs{padding:0 8px;gap:2px}.tab{font-size:12px;gap:4px}.tab ha-icon{--mdc-icon-size:16px}}
 
 #body{height:var(--body-h);position:relative}
@@ -815,12 +818,7 @@ class DreameMc1808Card extends HTMLElement {
     return tabs.map(([k, ic]) => `<button class="tab ${this._ui.tab === k ? 'on' : ''}" data-a="tab" data-v="${k}"><ha-icon icon="${ic}"></ha-icon><span class="tlbl">${esc(this.t('tab_' + k))}</span></button>`).join('');
   }
   _syncTabUnderline() {
-    const sr = this.shadowRoot;
-    if (!sr) return;
-    sr.querySelectorAll('.tab').forEach((b) => {
-      const lbl = b.querySelector('.tlbl');
-      if (lbl) b.style.setProperty('--tw', Math.ceil(lbl.scrollWidth) + 'px');
-    });
+    // All tab cells have equal width; the underline is intentionally identical for every active tab.
   }
 
   _htmlModes() {
@@ -917,14 +915,15 @@ class DreameMc1808Card extends HTMLElement {
     }).join('');
     const known = vals.filter((v) => v !== null);
     const avg = known.length ? known.reduce((a, b) => a + b, 0) / known.length : null;
-    const segs = vals.map((v) => {
-      const c = v === null ? 'var(--ink2)' : v > 50 ? 'var(--ok)' : v > 20 ? 'var(--warn)' : 'var(--bad)';
+    const consColors = ['var(--cons-main)', 'var(--cons-side)', 'var(--cons-filter)'];
+    const segs = vals.map((v, i) => {
+      const c = v === null ? 'var(--ink2)' : consColors[i];
       const p = v === null ? 0 : Math.round(v);
       return `<i style="width:33.33%;background:linear-gradient(90deg,${c} ${p}%, color-mix(in srgb,var(--ink) 12%,transparent) ${p}%)"></i>`;
     }).join('');
     const legend = items.map(([label], i) => {
       const v = vals[i];
-      const c = v === null ? 'var(--ink2)' : v > 50 ? 'var(--ok)' : v > 20 ? 'var(--warn)' : 'var(--bad)';
+      const c = v === null ? 'var(--ink2)' : consColors[i];
       return `<span><i style="background:${c}"></i>${esc(this.t(label))}</span>`;
     }).join('');
     const ta = this._n('total_area'), tt = this._n('total_time'), tc = this._n('total_count');
