@@ -1124,7 +1124,7 @@ class DreameMc1808Card extends HTMLElement {
     if (session !== this._trailSession) {
       this._trailSession = session;
       this._trailVac = normalized;
-      this._trailVisibleCount = ['cleaning', 'paused', 'returning'].includes(this._state) ? 0 : normalized.length;
+      this._trailVisibleCount = 0;
       this._trailPendingTargetIndex = -1;
     } else if (normalized.length > 0 || this._trailVac.length === 0) {
       this._trailVac = normalized;
