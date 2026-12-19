@@ -1,6 +1,6 @@
 /*!
-Dreame MC1808 Card v3.1.0 — Lovelace card for "Dreame MC1808 Local"
-https://github.com/gfrantsau/dreame-mc1808-local
+Dreame MC1808 Card v3.1.6 — Lovelace card for "Dreame MC1808 Card"
+https://github.com/gfrantsau/dreame-mc1808-card
 
 v3.0.1
 • Robot position fixed: the vacuum→pixel transform is re-fitted from the room
@@ -46,7 +46,7 @@ v3.1.5
 • Finalized the green automated test suite and patch-release metadata after CI verification.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.5';
+const CARD_VERSION = '3.1.6';
 
 const HDR_H = 166;
 const TABS_H = 42;
