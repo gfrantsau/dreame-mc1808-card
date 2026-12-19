@@ -3,7 +3,7 @@ Dreame MC1808 Card v3.1.53 — Lovelace card for "Dreame MC1808 Card"
 https://github.com/gfrantsau/dreame-mc1808-card
 
 v3.1.53
-• Removed the cleaning progress indicator and all related card logic.
+• Removed the cleaning percentage display and all related card logic.
 • Reworked the Area/Time/Battery metrics into one centered informational box and unified battery text color with the other metrics.
 
 v3.1.50
