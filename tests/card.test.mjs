@@ -511,7 +511,7 @@ test('release workflow is idempotent when duplicate runs race on the same releas
 
   assert.match(workflow, /if gh release create "\$TAG_NAME"/);
   assert.match(workflow, /elif gh release view "\$TAG_NAME"/);
-  assert.match(workflow, /Release \\$TAG_NAME was already created by another workflow run/);
+  assert.match(workflow, /Release \$TAG_NAME was already created by another workflow run/);
   assert.match(workflow, /gh api --method DELETE "repos\/\$REPOSITORY\/git\/refs\/heads\/\$BRANCH_NAME"/);
   assert.match(workflow, /already deleted by another workflow run/);
 });
