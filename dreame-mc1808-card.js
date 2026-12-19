@@ -1,5 +1,5 @@
 /*!
-Dreame MC1808 Card v3.1.6 — Lovelace card for "Dreame MC1808 Card"
+Dreame MC1808 Card v3.1.10 — Lovelace card for "Dreame MC1808 Card"
 https://github.com/gfrantsau/dreame-mc1808-card
 
 v3.0.1
@@ -52,9 +52,14 @@ v3.1.8
 • Fixed live robot movement on the map by updating the position independently from the full card render and smoothly retargeting the SVG marker.
 v3.1.9
 • Finalized the live-position fix with green regression tests, synchronized package metadata, and a release gate that runs the test suite before publishing.
+v3.1.10
+• Reworked live map rendering around the official Dreame/Xiaomi path color and 3-second map updates.
+• Removed wall-as-path artifacts caused by the old bright-pixel heuristic.
+• Live robot movement now interpolates continuously and extends a smooth cleaned-path trail between map refreshes.
+• Map frames are refreshed without rebuilding the DOM when the map geometry is unchanged, eliminating visual flicker.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.9';
+const CARD_VERSION = '3.1.10';
 
 const HDR_H = 166;
 const TABS_H = 42;
@@ -66,6 +71,8 @@ const SURF_A = [15, 21, 35];
 const SURF_B = [27, 37, 60];
 const GRID_COL = [74, 100, 146];
 const WALL_COL = [168, 196, 232];
+const MAP_PATH_COLOR = [147, 194, 238];
+const MAP_PATH_TOL = 24;
 
 const ROOM_COLORS = [
   null,
@@ -507,6 +514,7 @@ class DreameMc1808Card extends HTMLElement {
     this._toastTimer = null; this._tick = null; this._hold = null; this._remoteActive = false;
     this._lastRefs = null;
     this._dispPos = null; this._posTarget = null; this._posAnim = null; this._posKind = 'none';
+    this._trailVac = []; this._trailState = null;
     this._ro = null; this._composeRaf = null; this._posTick = null;
   }
 
@@ -523,6 +531,7 @@ class DreameMc1808Card extends HTMLElement {
     this._ui.tab = ['clean', 'care', 'settings', 'manual'].includes(this._cfg.default_tab) ? this._cfg.default_tab : 'clean';
     this._vid = config.entity || null;
     this._resolvedAt = 0; this._cache = {}; this._lastRefs = null; this._built = false;
+    this._trailVac = []; this._trailState = null; this._dispPos = null; this._posTarget = null;
     this.style.setProperty('--map-h', `${clamp(Number(this._cfg.map_height) || DEFAULT_MAP_H, 160, 520)}px`);
     if (this._hass) this._render();
   }
@@ -1035,13 +1044,14 @@ class DreameMc1808Card extends HTMLElement {
     const hasMap = img && img.state !== 'unavailable' && img.attributes?.entity_picture;
     if (!hasMap) {
       this._teardownMap();
-      this._map = null; this._mapKey = null; this._dispPos = null; this._posTarget = null;
+      this._map = null; this._mapKey = null; this._dispPos = null; this._posTarget = null; this._trailVac = []; this._trailState = null;
       const me = this._v('map_error');
       this._set('maparea', `<div class="nomap"><ha-icon icon="mdi:map-outline"></ha-icon><b>${esc(this.t('no_map'))}</b><small>${esc(this.t('no_map_sub'))}</small>${me && me !== 'OK' ? `<small style="color:var(--bad)">${esc(me)}</small>` : ''}</div>`);
       this._refreshMapFoot();
       return;
     }
-    const key = `${img.state}|${(img.attributes.calibration_points || []).length}`;
+    const revision = img.attributes.map_fetched_at || img.last_updated || img.attributes.entity_picture;
+    const key = `${img.state}|${revision}|${(img.attributes.calibration_points || []).length}`;
     if (key !== this._mapKey) { this._mapKey = key; this._loadMap(img); }
     else if (this._map) {
       this._map.tfCal = makeTransform(img.attributes.calibration_points) || this._map.tfCal;
@@ -1053,7 +1063,10 @@ class DreameMc1808Card extends HTMLElement {
   }
 
   _loadMap(img) {
-    const url = this._hass.hassUrl ? this._hass.hassUrl(img.attributes.entity_picture) : img.attributes.entity_picture;
+    const rawUrl = this._hass.hassUrl ? this._hass.hassUrl(img.attributes.entity_picture) : img.attributes.entity_picture;
+    const revision = img.attributes.map_fetched_at || img.last_updated || Date.now();
+    const url = /^data:/i.test(rawUrl) ? rawUrl : `${rawUrl}${rawUrl.includes('?') ? '&' : '?'}t=${encodeURIComponent(revision)}`;
+    const previousMap = this._map;
     const im = new Image();
     const myKey = this._mapKey;
     im.onload = () => {
@@ -1071,14 +1084,25 @@ class DreameMc1808Card extends HTMLElement {
       this._detectRooms();
       this._analyze();
       this._chooseTransform();
-      this._buildMapDom();
+      const stableGeometry = !!previousMap?.crop && !!this._map.crop
+        && previousMap.w === w && previousMap.h === h
+        && Math.abs(previousMap.crop.x - this._map.crop.x) <= 2
+        && Math.abs(previousMap.crop.y - this._map.crop.y) <= 2
+        && Math.abs(previousMap.crop.w - this._map.crop.w) <= 2
+        && Math.abs(previousMap.crop.h - this._map.crop.h) <= 2;
+      if (!stableGeometry) {
+        this._stopPosAnim();
+        this._dispPos = null;
+        this._posTarget = null;
+      }
+      const mapDomExists = !!this.shadowRoot.getElementById('mapwrap');
+      if (!stableGeometry || !mapDomExists) this._buildMapDom();
       this._scheduleCompose();
       this._paintOverlay();
     };
     im.onerror = () => {};
     im.src = url;
   }
-
   /* find each room's colour region in the raster — independent of calibration */
   _detectRooms() {
     const m = this._map;
@@ -1120,7 +1144,7 @@ class DreameMc1808Card extends HTMLElement {
     const m = this._map;
     if (!m || !m.src) return;
     const { w, h, src } = m, d = src.data, N = w * h;
-    const floor = new Uint8Array(N), bright = new Uint8Array(N);
+    const floor = new Uint8Array(N), path = new Uint8Array(N), bright = new Uint8Array(N);
     let fx0 = 1e9, fy0 = 1e9, fx1 = -1e9, fy1 = -1e9;
     for (let i = 0; i < N; i++) {
       const p = i * 4;
@@ -1128,27 +1152,12 @@ class DreameMc1808Card extends HTMLElement {
       const r = d[p], g = d[p + 1], b = d[p + 2];
       if (near(r, g, b, MAP_OUTSIDE, 10)) continue;
       floor[i] = 1;
+      if (near(r, g, b, MAP_PATH_COLOR, MAP_PATH_TOL)) path[i] = 1;
       const x = i % w, y = (i / w) | 0;
       if (x < fx0) fx0 = x; if (x > fx1) fx1 = x;
       if (y < fy0) fy0 = y; if (y > fy1) fy1 = y;
-      const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
       const owned = m.owner && m.owner[i] >= 0;
-      if (lum > 0.70 && !owned) bright[i] = 1;
-    }
-    const path = new Uint8Array(N);
-    const sprite = new Uint8Array(N);
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const i = y * w + x;
-      if (!bright[i]) continue;
-      let c = 0;
-      for (let dy = -2; dy <= 2; dy++) {
-        const yy = y + dy; if (yy < 0 || yy >= h) continue;
-        for (let dx = -2; dx <= 2; dx++) {
-          const xx = x + dx; if (xx < 0 || xx >= w) continue;
-          c += bright[yy * w + xx];
-        }
-      }
-      if (c <= 16) path[i] = 1; else sprite[i] = 1;
+      if (!owned && !path[i] && r >= 232 && g >= 232 && b >= 232) bright[i] = 1;
     }
     m.floor = floor; m.path = path; m.bright = bright;
     if (fx1 >= fx0 && fy1 >= fy0) {
@@ -1351,7 +1360,7 @@ class DreameMc1808Card extends HTMLElement {
       return;
     }
     const acc = STATE_RGB[this._state] || STATE_RGB.docked;
-    const pathCol = mix3(acc, [255, 255, 255], 0.45);
+    const pathCol = MAP_PATH_COLOR;
     const wallCol = mix3(WALL_COL, acc, 0.25);
     const crop = m.crop;
     const fm = this._upscaleCrop(this._maskCanvas(m.floor, m.w, m.h), crop, W, H);
@@ -1507,39 +1516,92 @@ class DreameMc1808Card extends HTMLElement {
     this._render();
   }
 
+  _appendTrailPoint(vac) {
+    const m = this._map;
+    if (!m?.tf || !Array.isArray(vac)) return;
+    const x = Number(vac[0]), y = Number(vac[1]);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    const px = m.tf.fwd(x, y);
+    if (!this._inPlan(px[0], px[1])) return;
+    const last = this._trailVac.at(-1);
+    if (last) {
+      const lp = m.tf.fwd(last[0], last[1]);
+      const distance = Math.hypot(px[0] - lp[0], px[1] - lp[1]);
+      if (distance < 1.2) return;
+      if (distance > 90) return;
+    }
+    this._trailVac.push([x, y]);
+    if (this._trailVac.length > 2400) this._trailVac.shift();
+  }
+
+  _smoothSvgPath(points) {
+    if (points.length < 2) return '';
+    let d = `M ${points[0][0].toFixed(2)} ${points[0][1].toFixed(2)}`;
+    for (let i = 1; i < points.length - 1; i++) {
+      const midX = (points[i][0] + points[i + 1][0]) / 2;
+      const midY = (points[i][1] + points[i + 1][1]) / 2;
+      d += ` Q ${points[i][0].toFixed(2)} ${points[i][1].toFixed(2)} ${midX.toFixed(2)} ${midY.toFixed(2)}`;
+    }
+    const last = points[points.length - 1];
+    d += ` Q ${last[0].toFixed(2)} ${last[1].toFixed(2)} ${last[0].toFixed(2)} ${last[1].toFixed(2)}`;
+    return d;
+  }
+
+  _updateTrailOverlay() {
+    const m = this._map;
+    const g = this.shadowRoot.getElementById('trailg');
+    if (!m?.tf || !g) return;
+    const points = [];
+    for (const vac of this._trailVac) {
+      const p = m.tf.fwd(vac[0], vac[1]);
+      if (this._inPlan(p[0], p[1])) points.push(p);
+    }
+    if ((this._state === 'cleaning' || this._state === 'returning') && this._dispPos) {
+      const last = points.at(-1);
+      if (!last || Math.hypot(this._dispPos[0] - last[0], this._dispPos[1] - last[1]) > 0.5) points.push([...this._dispPos]);
+    }
+    if (points.length < 2) {
+      g.innerHTML = '';
+      return;
+    }
+    const d = this._smoothSvgPath(points);
+    const s = this._cssScale();
+    const band = 8 / s;
+    const core = 2.3 / s;
+    g.innerHTML = `<path d="${d}" fill="none" stroke="#93c2ee" stroke-width="${band.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round" opacity=".18"/><path d="${d}" fill="none" stroke="#93c2ee" stroke-width="${core.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round" opacity=".55"/>`;
+  }
+
   _updateLivePosition() {
     const m = this._map;
     if (!m?.tf || !this.shadowRoot?.getElementById('robotg')) return;
-
+    const state = this._state;
+    const previousTrailState = this._trailState;
+    if (state === 'cleaning' && !['cleaning', 'paused'].includes(previousTrailState)) this._trailVac = [];
+    this._trailState = state;
+    if (state === 'cleaning' || state === 'returning') {
+      const vp = this._posVac();
+      if (vp) this._appendTrailPoint(vp);
+    }
     const fix = this._resolveRobot();
     if (!fix) {
-      if (this._dispPos) {
-        this._posKind = 'stale';
-        this._updateMarker();
-      }
+      if (this._dispPos) { this._posKind = 'stale'; this._updateMarker(); }
       return;
     }
-
     const next = fix.p;
     this._posKind = fix.kind;
-    const moved = !this._posTarget
-      || Math.hypot(next[0] - this._posTarget[0], next[1] - this._posTarget[1]) > 0.25;
-
+    const moved = !this._posTarget || Math.hypot(next[0] - this._posTarget[0], next[1] - this._posTarget[1]) > 0.25;
     if (!this._posTarget) {
       this._posTarget = [...next];
       this._dispPos = [...next];
       this._updateMarker();
       return;
     }
-
     this._posTarget = [...next];
     if (moved) this._startPosAnim();
-    else if (!this._posAnim) {
-      this._dispPos = [...next];
-      this._updateMarker();
-    }
+    else if (!this._posAnim) { this._dispPos = [...next]; this._updateMarker(); }
   }
 
+  _stopPosAnim()
   _stopPosAnim() { if (this._posAnim) { cancelAnimationFrame(this._posAnim); this._posAnim = null; } }
   _startPosAnim() {
     this._stopPosAnim();
@@ -1565,6 +1627,7 @@ class DreameMc1808Card extends HTMLElement {
     const rx = clamp(this._dispPos[0], c.x + ring * 0.6, c.x + c.w - ring * 0.6);
     const ry = clamp(this._dispPos[1], c.y + ring * 0.6, c.y + c.h - ring * 0.6);
     const live = this._state === 'cleaning' && this._posKind === 'live';
+    this._updateTrailOverlay();
     const stale = this._posKind === 'stale';
     g.innerHTML = `<g transform="translate(${rx.toFixed(2)} ${ry.toFixed(2)})" opacity="${stale ? '.55' : '1'}">
       <circle r="${ring.toFixed(2)}" fill="none" stroke="var(--acc)" stroke-width="${sw.toFixed(2)}" opacity=".85"
@@ -1632,7 +1695,7 @@ class DreameMc1808Card extends HTMLElement {
         out += `<circle cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${(4 / s).toFixed(2)}" fill="#fff" stroke="var(--acc)" stroke-width="${(1.6 / s).toFixed(2)}"/>`;
       });
     }
-    out += '<g id="robotg"></g>';
+    out += '<g id="trailg"></g><g id="robotg"></g>';
     svg.innerHTML = out;
 
     const fix = this._resolveRobot();

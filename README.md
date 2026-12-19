@@ -75,4 +75,4 @@ and the full test suite on pushes and pull requests.
 
 HACS will show new versions automatically when a GitHub **release** is created
 in this repository. Bump the patch version in `dreame-mc1808-card.js` and create
-a release with the tag equal to the version (e.g. `v3.1.5`).
+a release with the tag equal to the version (e.g. `v3.1.10`).

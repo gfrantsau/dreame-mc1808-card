@@ -54,8 +54,8 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.9', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3\.1\.9';/);
+test('version is patch release 3.1.10', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3\.1\.10';/);
 });
 
 test('Zone context shows selected state and Clear instead of coordinates', () => {
@@ -190,6 +190,43 @@ test('live position updater retargets the robot marker without a full card rende
   assert.deepEqual(Array.from(card._posTarget), [40, 55]);
   assert.equal(card._posKind, 'live');
   assert.equal(animations, 1);
+});
+
+test('map path detection uses the parser PATH color and ignores bright wall pixels', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  const width = 8, height = 8;
+  const data = new Uint8ClampedArray(width * height * 4);
+  const put = (x, y, r, g, b) => {
+    const i = (y * width + x) * 4;
+    data[i] = r; data[i + 1] = g; data[i + 2] = b; data[i + 3] = 255;
+  };
+  put(2, 2, 147, 194, 238);
+  put(3, 3, 100, 196, 254);
+  card._map = { w: width, h: height, src: { data }, owner: null };
+  card._analyze();
+  assert.equal(card._map.path[2 + 2 * width], 1);
+  assert.equal(card._map.path[3 + 3 * width], 0);
+});
+
+test('live position updater records vacuum coordinates for a smooth trail', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  const robotg = {};
+  card.shadowRoot = { getElementById: (id) => id === 'robotg' ? robotg : null };
+  card._map = { tf: { fwd: (x, y) => [x, y] }, floorBox: [0, 0, 200, 200] };
+  card._trailState = 'cleaning';
+  card._trailVac = [[10, 10]];
+  card._posVac = () => [30, 30];
+  card._resolveRobot = () => ({ p: [30, 30], kind: 'live' });
+  card._posTarget = [20, 20];
+  card._dispPos = [24, 24];
+  card._startPosAnim = () => {};
+  card._updateMarker = () => {};
+  card._inPlan = () => true;
+  card._updateLivePosition();
+  assert.deepEqual(Array.from(card._trailVac.at(-1)), [30, 30]);
+  assert.equal(card._posKind, 'live');
 });
 
 test('release workflow uses release-branch creation and does not re-trigger on tags', () => {
