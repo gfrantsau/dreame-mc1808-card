@@ -673,7 +673,7 @@ class DreameMc1808Card extends HTMLElement {
         <div id="body">
           <div class="pane" id="p-clean">
             <div class="maparea" id="maparea"></div>
-            <div class="r-foot"><span id="mapage"></span><span id="mapsel"></span></div>
+            <div class="r-foot"><span id="mapage"></span></div>
             <div class="r-seg" id="modes"></div>
             <div class="r-ctx" id="ctx"></div>
             <div class="r-opt" id="opt-fan"></div>
@@ -1624,16 +1624,9 @@ class DreameMc1808Card extends HTMLElement {
 
   _refreshMapFoot() {
     const age = this.shadowRoot.getElementById('mapage');
-    const sel = this.shadowRoot.getElementById('mapsel');
     if (age) {
       const upd = this._v('map_updated');
       age.textContent = upd ? `${this.t('map_updated_line')} ${this._ago(upd)}` : this.t('no_map');
-    }
-    if (sel) {
-      if (this._ui.mode === 'rooms' && this._ui.sel.length) sel.textContent = `${this.t('selected')}: ${this._ui.sel.length}`;
-      else sel.textContent = this._posKind === 'dock' ? this.t('pos_dock')
-        : this._posKind === 'stale' ? this.t('pos_stale')
-        : this._posKind === 'none' ? '' : this.t('pos_live');
     }
     const rb = this.shadowRoot.querySelector('.maptools .iconbtn');
     if (rb) {
