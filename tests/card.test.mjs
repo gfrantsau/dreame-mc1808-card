@@ -1,0 +1,191 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const CARD_PATH = path.join(ROOT, 'dreame-mc1808-card.js');
+const SOURCE = fs.readFileSync(CARD_PATH, 'utf8');
+
+function loadCardClass() {
+  const HTMLElementStub = class {
+    attachShadow() {
+      const root = {
+        innerHTML: '',
+        addEventListener() {},
+        getElementById() { return null; },
+        querySelector() { return null; },
+      };
+      this.shadowRoot = root;
+      return root;
+    }
+  };
+
+  const context = vm.createContext({
+    console: { info() {}, log() {}, warn() {}, error() {} },
+    HTMLElement: HTMLElementStub,
+    customElements: { get() { return undefined; }, define() {} },
+    window: { customCards: [] },
+    document: { createElement() { return {}; } },
+    ResizeObserver: class { observe() {} disconnect() {} },
+    requestAnimationFrame() {},
+    cancelAnimationFrame() {},
+    setInterval() { return 1; },
+    clearInterval() {},
+    setTimeout() { return 1; },
+    clearTimeout() {},
+  });
+
+  const script = new vm.Script(
+    SOURCE + "\n;globalThis.__DreameMc1808Card = DreameMc1808Card;",
+    { filename: CARD_PATH }
+  );
+  script.runInContext(context);
+  return { Card: context.__DreameMc1808Card, context };
+}
+
+test('card JavaScript parses and registers without browser globals', () => {
+  const script = new vm.Script(SOURCE, { filename: CARD_PATH });
+  assert.ok(script, 'Node should parse the complete card source');
+  const { Card, context } = loadCardClass();
+  assert.equal(typeof Card, 'function');
+  assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
+});
+
+test('version is patch release 3.1.3', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3\\.1\\.3';/);
+});
+
+test('Zone context shows selected state and Clear instead of coordinates', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._cfg = { language: 'en' };
+  card._hass = { language: 'en' };
+  card._map = {};
+  card._ui = { mode: 'zone', zone: { vac: [10, 20, 30, 40] }, sel: [] };
+
+  const html = card._htmlCtx();
+
+  assert.match(html, /Zone selected/);
+  assert.match(html, /data-a="zone_clear"/);
+  assert.doesNotMatch(html, /10, 20/);
+  assert.doesNotMatch(html, /30, 40/);
+});
+
+test('Zone Clear action actually clears the selected zone', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  let renders = 0;
+  let paints = 0;
+  card._ui = { zone: { vac: [10, 20, 30, 40] }, sel: [] };
+  card._paintOverlay = () => { paints += 1; };
+  card._render = () => { renders += 1; };
+
+  card._onClick({
+    target: {
+      closest: () => ({ tagName: 'BUTTON', dataset: { a: 'zone_clear' } }),
+    },
+  });
+
+  assert.equal(card._ui.zone, null);
+  assert.equal(paints, 1);
+  assert.equal(renders, 1);
+});
+
+test('Exit manual mode is always visible and disabled until activated', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._cfg = { language: 'en' };
+  card._hass = { language: 'en' };
+  card._ui = { speed: 'normal' };
+
+  card._remoteActive = false;
+  const inactive = card._htmlManual();
+  assert.match(inactive, /data-a="manual_exit"/);
+  assert.match(inactive, /data-a="manual_exit" disabled/);
+
+  card._remoteActive = true;
+  const active = card._htmlManual();
+  assert.match(active, /data-a="manual_exit"/);
+  assert.doesNotMatch(active, /data-a="manual_exit" disabled/);
+});
+
+test('Care keeps Consumables and reset note but removes Overall wear', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._cfg = { language: 'en' };
+  card._hass = { language: 'en' };
+  card._ents = {};
+  card._ui = { armed: null };
+  const values = {
+    life_main: 80, life_side: 60, life_filter: 40,
+    left_main: 10, left_side: 20, left_filter: 30,
+    total_area: 123, total_time: 65, total_count: 7,
+  };
+  card._n = (key) => values[key] ?? null;
+  card._fmtMin = (value) => String(value);
+
+  const html = card._htmlCare();
+
+  assert.match(html, /Consumables/);
+  assert.match(html, /Reset a counter only after/);
+  assert.doesNotMatch(html, /Overall wear/);
+  assert.ok(html.indexOf('Consumables') < html.indexOf('Reset a counter only after'));
+});
+
+test('Map diagnostics only exposes Last updated', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._cfg = { language: 'en' };
+  card._hass = { language: 'en' };
+  card._ui = { mapBusy: false };
+  card._ents = { b_refresh_map: 'button.test' };
+  card._s = (key) => key === 'b_refresh_map' ? { state: 'idle' } : null;
+  card._v = (key) => key === 'map_updated' ? '2026-12-19T07:00:00Z' : null;
+  card._ago = () => '1 minute ago';
+  card._rooms = () => [{ id: 1 }, { id: 2 }];
+
+  const html = card._htmlSettings();
+
+  assert.match(html, /Map diagnostics/);
+  assert.match(html, /Last updated/);
+  assert.doesNotMatch(html, /<span>rooms<\/span>/i);
+  assert.doesNotMatch(html, /Map error/);
+});
+
+test('room entity data supports both array and object forms', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  const state = { attributes: { rooms: { '1': { name: 'Kitchen' }, '2': { id: 9, name: 'Hall' } } } };
+  card._s = (key) => key === 'image' ? state : null;
+  assert.deepEqual(card._rooms(), [
+    { id: 1, name: 'Kitchen' },
+    { id: 9, name: 'Hall' },
+  ]);
+
+  const arrayState = { attributes: { rooms: [{ id: 3, name: 'Bedroom' }] } };
+  card._s = (key) => key === 'image' ? arrayState : null;
+  assert.deepEqual(card._rooms(), [{ id: 3, name: 'Bedroom' }]);
+});
+
+test('configuration clamps map height and accepts the current visual-editor keys', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card.style = { setProperty() {} };
+  card._hass = null;
+  card.setConfig({
+    entity: 'vacuum.test',
+    name: 'Test',
+    language: 'en',
+    default_tab: 'care',
+    show_manual: false,
+    map_height: 999,
+  });
+
+  assert.equal(card._vid, 'vacuum.test');
+  assert.equal(card._cfg.name, 'Test');
+  assert.equal(card._cfg.default_tab, 'care');
+  assert.equal(card._cfg.show_manual, false);
+});

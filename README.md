@@ -7,12 +7,12 @@ Custom Lovelace card for Home Assistant to control the **Dreame MC1808** robot v
 
 ## Features / Возможности
 
-- Automatic entity discovery by `device_id`
-- 4 tabs: Cleaning / Maintenance / Settings / Manual (Уборка / Уход / Настройки / Ручное)
+- Automatic discovery of the Dreame MC1808 vacuum and its related entities
+- 4 tabs: Cleaning / Care / Settings / Manual (Уборка / Уход / Настройки / Ручное)
 - Interactive SVG room map with robot position auto-calibration
 - Room selection and cleaning zone drawing
 - RU / EN localization
-- Visual configuration editor inside the Lovelace UI (`ha-form`)
+- Native Home Assistant visual configuration editor (ha-form)
 
 ## Installation (HACS)
 
@@ -33,27 +33,46 @@ type: module
 
 ## Configuration
 
-Minimal (entities are discovered automatically):
+The card can discover the Dreame MC1808 automatically. An explicit vacuum entity may
+also be provided.
+
+Minimal:
 
 ```yaml
 type: custom:dreame-mc1808-card
-device_id: <device id from the Dreame MC1808 Local integration>
 ```
 
-Full example:
+Explicit entity and options:
 
 ```yaml
 type: custom:dreame-mc1808-card
-device_id: xxxxxxxx
-title: Робот-пылесос
-language: ru        # ru | en (defaults to the HA user language)
-show_map: true
+entity: vacuum.dreame_mc1808
+name: Dreame MC1808
+language: en
+default_tab: clean
+show_manual: true
+map_height: 240
 ```
+
+Supported card options are `entity`, `name`, `language`, `default_tab`,
+`show_manual`, `map_height`, and the advanced `entities` overrides.
 
 Card type: `custom:dreame-mc1808-card`
+
+## Tests
+
+The repository uses Node.js built-in `node:test` with no third-party test
+dependencies. Run locally with:
+
+```bash
+npm test
+```
+
+The GitHub Actions test workflow also runs `node --check dreame-mc1808-card.js`
+and the full test suite on pushes and pull requests.
 
 ## Updating
 
 HACS will show new versions automatically when a GitHub **release** is created
-in this repository. Bump the version in `dreame-mc1808-card.js` and create a
-release with the tag equal to the version (e.g. `v3.0.0`).
+in this repository. Bump the patch version in `dreame-mc1808-card.js` and create
+a release with the tag equal to the version (e.g. `v3.1.3`).

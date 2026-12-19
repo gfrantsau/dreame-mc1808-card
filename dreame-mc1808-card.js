@@ -36,9 +36,12 @@ v3.1.1
 v3.1.2
 • Exit manual mode is always visible and disabled until manual control is active.
 • Zone selection now shows "Zone selected" with a Clear action instead of raw coordinates.
+v3.1.3
+• Added Node.js smoke tests for card syntax and core Clean/Care/Settings/Manual rendering paths.
+• Corrected the card documentation URL and synchronized configuration examples with the current visual editor.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.2';
+const CARD_VERSION = '3.1.3';
 
 const HDR_H = 166;
 const TABS_H = 42;
@@ -1789,7 +1792,7 @@ if (!window.customCards.some((c) => c.type === 'dreame-mc1808-card')) {
     name: 'Dreame MC1808 Card',
     description: 'Live floor plan with room/zone selection and full control for the Dreame MC1808 Local integration',
     preview: false,
-    documentationURL: 'https://github.com/gfrantsau/dreame-mc1808-local',
+    documentationURL: 'https://github.com/gfrantsau/dreame-mc1808-card',
   });
 }
 console.info(`%c DREAME-MC1808-CARD %c v${CARD_VERSION}`, 'color:#fff;background:#4c8dff;font-weight:700;border-radius:3px 0 0 3px', 'color:#4c8dff;background:#fff;font-weight:700;border-radius:0 3px 3px 0;border:1px solid #4c8dff');
