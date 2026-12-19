@@ -752,3 +752,41 @@ test('charger marker survives when its coordinate is outside the detected floor 
   card._paintOverlay();
   assert.match(svg.innerHTML, /translate\(10\.00 10\.00\)/);
 });
+
+
+test('map badge updates on retained map DOM when state changes', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  let badgeHtml = '<span class="badge"><i></i>Live</span>';
+  card.shadowRoot = {
+    querySelector: (selector) => selector === '.mapstatus'
+      ? { set innerHTML(value) { badgeHtml = value; }, get innerHTML() { return badgeHtml; } }
+      : null,
+  };
+
+  Object.defineProperty(card, '_vs', { configurable: true, get: () => ({ state: 'cleaning' }) });
+  card._v = (key) => key === 'opmode' ? 'Auto clean' : null;
+  card._updateMapBadge();
+  assert.match(badgeHtml, /Live/);
+
+  Object.defineProperty(card, '_vs', { configurable: true, get: () => ({ state: 'returning' }) });
+  card._updateMapBadge();
+  assert.equal(badgeHtml, '');
+
+  Object.defineProperty(card, '_vs', { configurable: true, get: () => ({ state: 'idle' }) });
+  card._updateMapBadge();
+  assert.equal(badgeHtml, '');
+});
+
+test('map badge stays hidden while charging even when the previous DOM showed Live', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  let badgeHtml = '<span class="badge"><i></i>Live</span>';
+  card.shadowRoot = {
+    querySelector: () => ({ set innerHTML(value) { badgeHtml = value; } }),
+  };
+  Object.defineProperty(card, '_vs', { configurable: true, get: () => ({ state: 'docked' }) });
+  card._v = (key) => key === 'opmode' ? 'Charging' : null;
+  card._updateMapBadge();
+  assert.equal(badgeHtml, '');
+});

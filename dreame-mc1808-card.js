@@ -2,6 +2,8 @@
 Dreame MC1808 Card v3.1.46 — Lovelace card for "Dreame MC1808 Card"
 https://github.com/gfrantsau/dreame-mc1808-card
 
+v3.1.48
+• Live/Mapping map badges now refresh immediately when the vacuum state changes, so Live disappears on Returning or Charging.
 v3.1.47
 • Switched map movement rendering to Xiaomi raster-path only; the canonical integration trail is no longer rendered by the card.
 • A new cleaning session hides the previous raster-path immediately and reveals the path again when the first fresh map frame arrives.
@@ -150,7 +152,7 @@ v3.1.27
 • Keeps stale raster PATH hidden once shared trail mode has started.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.47';
+const CARD_VERSION = '3.1.48';
 
 const HDR_H = 166;
 const TABS_H = 42;
@@ -1570,6 +1572,20 @@ class DreameMc1808Card extends HTMLElement {
     ctx.putImageData(out, 0, 0);
   }
 
+  _mapBadgeHtml() {
+    const opmode = String(this._v('opmode') || '').trim().toLowerCase();
+    const mapping = opmode === 'fast mapping';
+    const cleaning = this._state === 'cleaning' && !mapping;
+    if (mapping) return `<span class="badge map"><i></i>${this.t('mapping')}</span>`;
+    if (cleaning) return `<span class="badge"><i></i>${this.t('live')}</span>`;
+    return '';
+  }
+
+  _updateMapBadge() {
+    const el = this.shadowRoot?.querySelector?.('.mapstatus');
+    if (el) el.innerHTML = this._mapBadgeHtml();
+  }
+
   _buildMapDom() {
     const m = this._map;
     if (!m || !m.crop) return;
@@ -1578,13 +1594,7 @@ class DreameMc1808Card extends HTMLElement {
     const cls = mode === 'rooms' ? 'pick' : mode === 'zone' ? 'draw' : '';
     const st = this._state;
     const opmode = String(this._v('opmode') || '').trim().toLowerCase();
-    const mapping = opmode === 'fast mapping';
-    const cleaning = st === 'cleaning' && !mapping;
-    const badge = mapping
-      ? `<span class="badge map"><i></i>${this.t('mapping')}</span>`
-      : cleaning
-        ? `<span class="badge"><i></i>${this.t('live')}</span>`
-        : '';
+    const badge = this._mapBadgeHtml();
     const c = m.crop;
     this._cache.maparea = null;
     const controlsOpen = !!this._ui.mapToolsOpen;
@@ -1809,6 +1819,7 @@ class DreameMc1808Card extends HTMLElement {
     const m = this._map;
     const svg = this.shadowRoot.getElementById('mov');
     if (!m || !svg || !m.crop) return;
+    this._updateMapBadge();
     const ui = this._ui;
     const wrap = this.shadowRoot.getElementById('mapwrap');
     if (wrap) wrap.className = 'mapwrap ' + (ui.mode === 'rooms' ? 'pick' : ui.mode === 'zone' ? 'draw' : '');
