@@ -1,11 +1,9 @@
 /*!
-Dreame MC1808 Card v3.1.55 — Lovelace card for "Dreame MC1808 Card"
+Dreame MC1808 Card v3.1.56 — Lovelace card for "Dreame MC1808 Card"
 https://github.com/gfrantsau/dreame-mc1808-card
 
-v3.1.55
-• Increased the spacing from the robot header row to the Area/Time/Battery box.
-• Matched the spacing below the metrics box to the same rhythm and removed the excess empty space before the Clean/Care/Settings/Control tabs.
-• Reduced overall Clean header height.
+v3.1.56
+• Replaced the map 100% zoom-reset control text with the requested circular undo-style icon.
 
 v3.1.50
 • Reworked map pointer handling into one gesture controller: zoomed panning, room taps and zone drawing no longer compete for the same pointer events.
@@ -164,7 +162,7 @@ v3.1.27
 • Keeps stale raster PATH hidden once shared trail mode has started.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.55';
+const CARD_VERSION = '3.1.56';
 
 const HDR_H = 114;
 const TABS_H = 42;
@@ -487,6 +485,7 @@ ha-icon{--mdc-icon-size:20px;display:inline-flex}
  .mapzoomtools .iconbtn{flex:none;width:44px;height:44px;border-radius:13px}
  .mapzoomtools .iconbtn ha-icon{--mdc-icon-size:24px}
  .mapzoomtools .zoomreset{font-size:11px;font-weight:750;letter-spacing:-.2px}
+ .mapzoomtools .zoomreset ha-icon{--mdc-icon-size:24px}
 .badge{display:flex;align-items:center;gap:6px;padding:0 10px;height:32px;border-radius:11px;font-size:10.5px;font-weight:800;letter-spacing:.7px;
   color:var(--ok);background:rgba(10,15,26,.72);backdrop-filter:blur(8px);box-shadow:0 0 0 1px color-mix(in srgb,var(--ok) 34%,transparent) inset}
 .badge.map{color:var(--warn);box-shadow:0 0 0 1px color-mix(in srgb,var(--warn) 34%,transparent) inset}
@@ -1599,7 +1598,7 @@ class DreameMc1808Card extends HTMLElement {
     const zoomControls = controlsOpen
       ? `<button class="iconbtn" data-a="map_zoom_in" title="Zoom in" aria-label="Zoom in"><ha-icon icon="mdi:plus"></ha-icon></button>
          <button class="iconbtn" data-a="map_zoom_out" title="Zoom out" aria-label="Zoom out"><ha-icon icon="mdi:minus"></ha-icon></button>
-         <button class="iconbtn zoomreset" data-a="map_zoom_reset" title="Reset zoom to 100%" aria-label="Reset zoom to 100%">100%</button>`
+         <button class="iconbtn zoomreset" data-a="map_zoom_reset" title="Reset zoom to 100%" aria-label="Reset zoom to 100%"><ha-icon icon="mdi:undo-variant"></ha-icon></button>`
       : '';
     this.shadowRoot.getElementById('maparea').innerHTML =
       `<div class="maptools"><div class="mapstatus">${badge}</div><div class="mapzoomtools">
