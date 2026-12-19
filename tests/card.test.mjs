@@ -54,8 +54,8 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.31', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.32';/);
+test('version is patch release 3.1.33', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.33';/);
 });
 
 test('Zone context shows selected state and Clear instead of coordinates', () => {
