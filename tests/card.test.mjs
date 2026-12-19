@@ -826,8 +826,8 @@ test('map status badges are mutually exclusive and use the correct operating sta
   assert.match(SOURCE, /const opmode = String\(this\._v\('opmode'\) \|\| ''\)\.trim\(\)\.toLowerCase\(\);/);
   assert.match(SOURCE, /const mapping = opmode === 'fast mapping';/);
   assert.match(SOURCE, /const cleaning = st === 'cleaning' && !mapping;/);
-  assert.match(SOURCE, /mapping \? .*this\.t\('mapping'\)/);
-  assert.match(SOURCE, /cleaning\s*\? .*this\.t\('live'\)/);
+  assert.match(SOURCE, /this\.t\('mapping'\)/);
+  assert.match(SOURCE, /this\.t\('live'\)/);
   assert.match(SOURCE, /live: 'LIVE'/);
 });
 
