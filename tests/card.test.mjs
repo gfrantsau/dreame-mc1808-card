@@ -481,7 +481,7 @@ test('new shared session replaces canonical trail with its empty initial state',
     },
   });
   assert.equal(card._trailSession, 'new-session');
-  assert.deepEqual(card._trailVac, []);
+  assert.equal(JSON.stringify(card._trailVac), '[]');
 });
 
 test('charger marker uses the stable coordinate transform', () => {
