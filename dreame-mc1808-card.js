@@ -1,5 +1,5 @@
 /*!
-Dreame MC1808 Card v3.1.13 — Lovelace card for "Dreame MC1808 Card"
+Dreame MC1808 Card v3.1.14 — Lovelace card for "Dreame MC1808 Card"
 https://github.com/gfrantsau/dreame-mc1808-card
 
 v3.0.1
@@ -64,9 +64,12 @@ v3.1.12
 v3.1.13
 • Clears the previous cleaning path immediately when a new cleaning session starts.
 • Keeps the path when resuming from Pause and reveals the new path after the first fresh map frame arrives.
+v3.1.14
+• Renamed the Manual tab to Control.
+• Updated the control-mode instructions and exit action text.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.13';
+const CARD_VERSION = '3.1.14';
 
 const HDR_H = 166;
 const TABS_H = 42;
@@ -156,7 +159,7 @@ const SPEEDS = [['slow', 0.55], ['normal', 1], ['fast', 1.45]];
 
 const I18N = {
   ru: {
-    tab_clean: 'Уборка', tab_care: 'Уход', tab_settings: 'Настройки', tab_manual: 'Ручное',
+    tab_clean: 'Уборка', tab_care: 'Уход', tab_settings: 'Настройки', tab_manual: 'Управление',
     mode_all: 'Весь дом', mode_rooms: 'Комнаты', mode_zone: 'Зона',
     st_cleaning: 'Уборка', st_docked: 'На базе', st_idle: 'Ожидает', st_paused: 'Пауза',
     st_returning: 'Едет на базу', st_error: 'Ошибка', st_unavailable: 'Недоступен', st_unknown: 'Нет данных',
@@ -185,8 +188,9 @@ const I18N = {
     volume: 'Громкость', volume_hint: 'Голосовые оповещения робота', test_sound: 'Проверить звук',
     save_map: 'Сохранение карты', save_map_hint: 'Карта сохраняется после уборки',
     last_updated: 'Последнее обновление', map: 'Карта', rooms_found: 'комнат', map_error: 'Ошибка карты', map_diag: 'Диагностика карты',
-    manual_hint: 'Робот движется, пока вы удерживаете кнопку',
-    manual_active: 'Ручной режим активен', manual_exit: 'Выйти из ручного режима',
+    manual_hint_idle: 'Нажмите кнопку направления, чтобы активировать режим управления',
+    manual_hint_active: 'Нажмите и удерживайте кнопку направления, чтобы двигать робота',
+    manual_active: 'Режим управления активен', manual_exit: 'Выйти из режима управления',
     speed: 'Скорость', spd_slow: 'Медленно', spd_normal: 'Обычно', spd_fast: 'Быстро',
     spin_l: 'Разворот влево', spin_r: 'Разворот вправо',
     fault: 'Неисправность', warning: 'Предупреждение',
@@ -216,7 +220,7 @@ const I18N = {
     },
   },
   en: {
-    tab_clean: 'Clean', tab_care: 'Care', tab_settings: 'Settings', tab_manual: 'Manual',
+    tab_clean: 'Clean', tab_care: 'Care', tab_settings: 'Settings', tab_manual: 'Control',
     mode_all: 'Whole home', mode_rooms: 'Rooms', mode_zone: 'Zone',
     st_cleaning: 'Cleaning', st_docked: 'Docked', st_idle: 'Idle', st_paused: 'Paused',
     st_returning: 'Returning', st_error: 'Error', st_unavailable: 'Unavailable', st_unknown: 'No data',
@@ -245,8 +249,9 @@ const I18N = {
     volume: 'Volume', volume_hint: 'Robot voice announcements', test_sound: 'Test sound',
     save_map: 'Save map mode', save_map_hint: 'Keep the map after a run',
     last_updated: 'Last updated', map: 'Map', rooms_found: 'rooms', map_error: 'Map error', map_diag: 'Map diagnostics',
-    manual_hint: 'The robot moves while you hold a button',
-    manual_active: 'Manual mode active', manual_exit: 'Exit manual mode',
+    manual_hint_idle: 'Press a direction button to activate control mode',
+    manual_hint_active: 'Press and hold a direction button to move the robot',
+    manual_active: 'Control mode active', manual_exit: 'Exit control mode',
     speed: 'Speed', spd_slow: 'Slow', spd_normal: 'Normal', spd_fast: 'Fast',
     spin_l: 'Spin left', spin_r: 'Spin right',
     fault: 'Fault', warning: 'Warning',
@@ -1037,8 +1042,8 @@ class DreameMc1808Card extends HTMLElement {
     const b = (dir, icon, label) => `<button data-hold="${dir}" aria-label="${esc(label)}"><ha-icon icon="${icon}"></ha-icon></button>`;
     const spd = SPEEDS.map(([k]) => `<button class="${this._ui.speed === k ? 'on' : ''}" data-a="speed" data-v="${k}">${esc(this.t('spd_' + k))}</button>`).join('');
     const note = this._remoteActive
-      ? `<div class="card note" style="color:var(--acc);font-weight:650;text-align:center">${this.t('manual_active')}</div>`
-      : `<div class="card note" style="text-align:center">${this.t('manual_hint')}</div>`;
+      ? `<div class="card note" style="color:var(--acc);font-weight:650;text-align:center">${this.t('manual_hint_active')}</div>`
+      : `<div class="card note" style="text-align:center">${this.t('manual_hint_idle')}</div>`;
     return `${note}
       <div class="block"><div class="sect">${this.t('speed')}</div><div style="height:40px"><div class="seg">${spd}</div></div></div>
       <div class="block">
@@ -1908,7 +1913,7 @@ class DreameMc1808CardEditor extends HTMLElement {
       this._form = document.createElement('ha-form');
       this._form.computeLabel = (s) => ({
         entity: 'Vacuum entity', name: 'Name (optional)', language: 'Language',
-        default_tab: 'Default tab', show_manual: 'Show manual control tab', map_height: 'Map height (px)',
+        default_tab: 'Default tab', show_manual: 'Show control tab', map_height: 'Map height (px)',
       }[s.name] || s.name);
       this._form.addEventListener('value-changed', (ev) => {
         this._cfg = ev.detail.value;
@@ -1923,7 +1928,7 @@ class DreameMc1808CardEditor extends HTMLElement {
       { name: 'name', selector: { text: {} } },
       { type: 'grid', name: '', schema: [
         { name: 'language', selector: { select: { mode: 'dropdown', options: [{ value: 'auto', label: 'Auto' }, { value: 'ru', label: 'Русский' }, { value: 'en', label: 'English' }] } } },
-        { name: 'default_tab', selector: { select: { mode: 'dropdown', options: [{ value: 'clean', label: 'Clean' }, { value: 'care', label: 'Care' }, { value: 'settings', label: 'Settings' }, { value: 'manual', label: 'Manual' }] } } },
+        { name: 'default_tab', selector: { select: { mode: 'dropdown', options: [{ value: 'clean', label: 'Clean' }, { value: 'care', label: 'Care' }, { value: 'settings', label: 'Settings' }, { value: 'manual', label: 'Control' }] } } },
       ] },
       { name: 'map_height', selector: { number: { min: 160, max: 520, step: 10, mode: 'box' } } },
       { name: 'show_manual', selector: { boolean: {} } },
