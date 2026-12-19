@@ -54,8 +54,8 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.22', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.22';/);
+test('version is patch release 3.1.23', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.23';/);
 });
 
 test('Zone context shows selected state and Clear instead of coordinates', () => {
@@ -323,6 +323,19 @@ test('map redraw restores the existing movement trail before resolving the robot
   assert.ok(marker >= 0, 'map overlay must rebuild the SVG');
   assert.ok(trail > marker, 'trail must be restored after the SVG is rebuilt');
   assert.ok(trail < resolve, 'trail restoration must not depend on a current robot position fix');
+});
+
+test('last charger coordinate is used when the charger attribute is temporarily missing', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._ents = { image: 'image.test' };
+  card._hass = { states: { 'image.test': { attributes: { charger: [12, 34] } } } };
+
+  assert.deepEqual(Array.from(card._chargerVac()), [12, 34]);
+  card._hass.states['image.test'] = { attributes: {} };
+  assert.deepEqual(Array.from(card._chargerVac()), [12, 34]);
+  card._hass.states['image.test'] = { attributes: { charger: { x: 20, y: 30 } } };
+  assert.deepEqual(Array.from(card._chargerVac()), [20, 30]);
 });
 
 test('last robot coordinate is used when the current live position is temporarily missing', () => {

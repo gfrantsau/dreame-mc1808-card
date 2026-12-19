@@ -1,5 +1,5 @@
 /*!
-Dreame MC1808 Card v3.1.22 — Lovelace card for "Dreame MC1808 Card"
+Dreame MC1808 Card v3.1.23 — Lovelace card for "Dreame MC1808 Card"
 https://github.com/gfrantsau/dreame-mc1808-card
 
 v3.0.1
@@ -88,9 +88,11 @@ v3.1.22
 • Keeps the last valid robot coordinate as a persistent fallback across map refreshes and temporary position loss.
 • Preserves the robot marker and movement trail while the map entity is temporarily unavailable.
 • Reprojects the last known robot coordinate onto newly refreshed map geometry instead of dropping the marker.
+v3.1.23
+• Keeps the last valid charging-station coordinate as a persistent fallback across map refreshes and temporary loss of the charger attribute.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.22';
+const CARD_VERSION = '3.1.23';
 
 const HDR_H = 166;
 const TABS_H = 42;
@@ -543,6 +545,7 @@ class DreameMc1808Card extends HTMLElement {
     this._dispPos = null; this._posTarget = null; this._posAnim = null; this._posKind = 'none';
     this._trailVac = []; this._trailState = null; this._suppressRasterPath = false; this._pendingCleanMapKey = null;
     this._lastRobotVac = null;
+    this._lastChargerVac = null;
     this._ro = null; this._composeRaf = null; this._posTick = null;
   }
 
@@ -559,7 +562,7 @@ class DreameMc1808Card extends HTMLElement {
     this._ui.tab = ['clean', 'care', 'settings', 'manual'].includes(this._cfg.default_tab) ? this._cfg.default_tab : 'clean';
     this._vid = config.entity || null;
     this._resolvedAt = 0; this._cache = {}; this._lastRefs = null; this._built = false;
-    this._trailVac = []; this._trailState = null; this._suppressRasterPath = false; this._pendingCleanMapKey = null; this._lastRobotVac = null; this._dispPos = null; this._posTarget = null;
+    this._trailVac = []; this._trailState = null; this._suppressRasterPath = false; this._pendingCleanMapKey = null; this._lastRobotVac = null; this._lastChargerVac = null; this._dispPos = null; this._posTarget = null;
     this.style.setProperty('--map-h', `${clamp(Number(this._cfg.map_height) || DEFAULT_MAP_H, 160, 520)}px`);
     if (this._hass) this._render();
   }
@@ -1321,8 +1324,11 @@ class DreameMc1808Card extends HTMLElement {
   _chargerVac() {
     let ch = this._s('image')?.attributes?.charger;
     if (Array.isArray(ch)) ch = { x: ch[0], y: ch[1] };
-    if (ch && typeof ch.x === 'number' && typeof ch.y === 'number') return [ch.x, ch.y];
-    return null;
+    if (ch && typeof ch.x === 'number' && typeof ch.y === 'number') {
+      this._lastChargerVac = [ch.x, ch.y];
+      return [...this._lastChargerVac];
+    }
+    return this._lastChargerVac ? [...this._lastChargerVac] : null;
   }
   _posVac() {
     let vp = this._s('image')?.attributes?.vacuum_position;
