@@ -1,7 +1,10 @@
 /*!
-Dreame MC1808 Card v3.1.44 — Lovelace card for "Dreame MC1808 Card"
+Dreame MC1808 Card v3.1.45 — Lovelace card for "Dreame MC1808 Card"
 https://github.com/gfrantsau/dreame-mc1808-card
 
+v3.1.45
+• Moved the Mapping status badge to the upper-left corner of the map.
+• Restored the Live status badge in the same location for active cleaning/returning states.
 v3.1.44
 • Added a dedicated map regeneration action that starts the MC1808 Fast Mapping mode when a map was deleted from Xiaomi Home.
 v3.1.43
@@ -141,7 +144,7 @@ v3.1.27
 • Keeps stale raster PATH hidden once shared trail mode has started.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.44';
+const CARD_VERSION = '3.1.45';
 
 const HDR_H = 166;
 const TABS_H = 42;
@@ -250,7 +253,7 @@ const I18N = {
     all: 'Все', clear: 'Сбросить', room: 'Комната',
     no_map: 'Карта ещё не получена', no_map_sub: 'Обычно около минуты после запуска',
     map_updated: 'Карта', map_updated_line: 'Карта обновлена', refresh_map: 'Обновить карту', ago: 'назад', just_now: 'только что',
-    mapping: 'Картирование', regenerate_map: 'Регенерировать карту', min: 'мин', hr: 'ч', m2: 'м²',
+    live: 'LIVE', mapping: 'Картирование', regenerate_map: 'Регенерировать карту', min: 'мин', hr: 'ч', m2: 'м²',
     time: 'Время', area: 'Площадь', progress: 'Прогресс',
     now_run: 'Текущая уборка', last_run: 'Последняя уборка', on_dock: 'На базе',
     pos_live: 'позиция по карте', pos_dock: 'на базе', pos_stale: 'позиция уточняется',
@@ -310,7 +313,7 @@ const I18N = {
     all: 'All', clear: 'Clear', room: 'Room',
     no_map: 'Map not received yet', no_map_sub: 'Usually about a minute after startup',
     map_updated: 'Map', map_updated_line: 'Map updated', refresh_map: 'Refresh map', ago: 'ago', just_now: 'just now',
-    mapping: 'Mapping', regenerate_map: 'Regenerate map', min: 'min', hr: 'h', m2: 'm²',
+    live: 'LIVE', mapping: 'Mapping', regenerate_map: 'Regenerate map', min: 'min', hr: 'h', m2: 'm²',
     time: 'Time', area: 'Area', progress: 'Progress',
     now_run: 'Current run', last_run: 'Last run', on_dock: 'On dock',
     pos_live: 'map fix', pos_dock: 'on dock', pos_stale: 'refining position',
@@ -468,7 +471,8 @@ ha-icon{--mdc-icon-size:20px;display:inline-flex}
 .nomap ha-icon{--mdc-icon-size:42px;opacity:.5}
 .nomap b{display:block;margin-top:8px;color:var(--ink);font-weight:600}
 .nomap small{display:block;margin-top:4px;font-size:12px}
-.maptools{position:absolute;top:10px;right:10px;display:flex;align-items:flex-start;gap:6px;z-index:3}
+.maptools{position:absolute;top:10px;left:10px;right:10px;display:flex;align-items:flex-start;justify-content:space-between;gap:6px;z-index:3}
+ .mapstatus{display:flex;align-items:flex-start;gap:6px}
  .mapzoomtools{display:flex;flex-direction:column;gap:8px}
  .mapzoomtools .iconbtn{flex:none;width:44px;height:44px;border-radius:13px}
  .mapzoomtools .iconbtn ha-icon{--mdc-icon-size:24px}
@@ -1604,9 +1608,14 @@ class DreameMc1808Card extends HTMLElement {
     const mode = this._ui.mode;
     const cls = mode === 'rooms' ? 'pick' : mode === 'zone' ? 'draw' : '';
     const st = this._state;
-    const moving = st === 'cleaning' || st === 'returning';
-    const mapping = moving && this._rooms().length === 0;
-    const badge = mapping ? `<span class="badge map"><i></i>${this.t('mapping')}</span>` : '';
+    const opmode = String(this._v('opmode') || '').trim().toLowerCase();
+    const mapping = opmode === 'fast mapping';
+    const cleaning = st === 'cleaning' && !mapping;
+    const badge = mapping
+      ? `<span class="badge map"><i></i>${this.t('mapping')}</span>`
+      : cleaning
+        ? `<span class="badge"><i></i>${this.t('live')}</span>`
+        : '';
     const c = m.crop;
     this._cache.maparea = null;
     const controlsOpen = !!this._ui.mapToolsOpen;
@@ -1618,7 +1627,7 @@ class DreameMc1808Card extends HTMLElement {
          <button class="iconbtn zoomreset" data-a="map_zoom_reset" title="Reset zoom to 100%" aria-label="Reset zoom to 100%">100%</button>`
       : '';
     this.shadowRoot.getElementById('maparea').innerHTML =
-      `<div class="maptools">${badge}<div class="mapzoomtools">
+      `<div class="maptools"><div class="mapstatus">${badge}</div><div class="mapzoomtools">
          <button class="iconbtn" data-a="map_tools_toggle" title="${controlsOpen ? 'Lock map controls' : 'Unlock map controls'}" aria-label="${controlsOpen ? 'Lock map controls' : 'Unlock map controls'}"><ha-icon icon="${lockIcon}"></ha-icon></button>
          ${zoomControls}
        </div></div>
