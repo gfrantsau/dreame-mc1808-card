@@ -1,11 +1,10 @@
 /*!
-Dreame MC1808 Card v3.1.52 — Lovelace card for "Dreame MC1808 Card"
+Dreame MC1808 Card v3.1.53 — Lovelace card for "Dreame MC1808 Card"
 https://github.com/gfrantsau/dreame-mc1808-card
 
-v3.1.52
-• Reworked the Clean header into a compact Area → Time → Battery metric row inspired by the supplied reference.
-• Renamed the Whole home mode to All, reordered modes to Rooms → All → Zone, and kept All as the default.
-• Removed the Rooms & zones hint from the Passes control.
+v3.1.53
+• Removed Cleaning progress from the card completely.
+• Reworked the Area/Time/Battery metrics into one centered informational box and unified battery text color with the other metrics.
 
 v3.1.50
 • Reworked map pointer handling into one gesture controller: zoomed panning, room taps and zone drawing no longer compete for the same pointer events.
@@ -164,7 +163,7 @@ v3.1.27
 • Keeps stale raster PATH hidden once shared trail mode has started.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.52';
+const CARD_VERSION = '3.1.53';
 
 const HDR_H = 148;
 const TABS_H = 42;
@@ -205,7 +204,6 @@ const ENT = {
   opmode: ['sensor', 'Operating mode'],
   clean_time: ['sensor', 'Cleaning time'],
   clean_area: ['sensor', 'Cleaning area'],
-  progress: ['sensor', 'Cleaning progress'],
   total_time: ['sensor', 'Total cleaning time'],
   total_count: ['sensor', 'Total cleaning count'],
   total_area: ['sensor', 'Total cleaning area'],
@@ -273,7 +271,7 @@ const I18N = {
     no_map: 'Карта ещё не получена', no_map_sub: 'Обычно около минуты после запуска',
     map_updated: 'Карта', map_updated_line: 'Карта обновлена', refresh_map: 'Обновить карту', ago: 'назад', just_now: 'только что',
     live: 'LIVE', mapping: 'Картирование', min: 'мин', hr: 'ч', m2: 'м²',
-    time: 'Время', area: 'Площадь', progress: 'Прогресс',
+    time: 'Время', area: 'Площадь',
     now_run: 'Текущая уборка', last_run: 'Последняя уборка', on_dock: 'На базе',
     pos_live: 'позиция по карте', pos_dock: 'на базе', pos_stale: 'позиция уточняется',
     consumables: 'Расходники', main_brush: 'Основная щётка', side_brush: 'Боковая щётка', filter: 'Фильтр',
@@ -333,7 +331,7 @@ const I18N = {
     no_map: 'Map not received yet', no_map_sub: 'Usually about a minute after startup',
     map_updated: 'Map', map_updated_line: 'Map updated', refresh_map: 'Refresh map', ago: 'ago', just_now: 'just now',
     live: 'LIVE', mapping: 'Mapping', min: 'min', hr: 'h', m2: 'm²',
-    time: 'Time', area: 'Area', progress: 'Progress',
+    time: 'Time', area: 'Area',
     now_run: 'Current run', last_run: 'Last run', on_dock: 'On dock',
     pos_live: 'map fix', pos_dock: 'on dock', pos_stale: 'refining position',
     consumables: 'Consumables', main_brush: 'Main brush', side_brush: 'Side brush', filter: 'Filter',
@@ -439,18 +437,13 @@ ha-icon{--mdc-icon-size:20px;display:inline-flex}
 .sub{font-size:12.5px;color:var(--ink2);margin-top:2px;display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden}
 .sub ha-icon{--mdc-icon-size:14px;flex:none}
 .sub.bad{color:var(--bad)} .sub.warn{color:var(--warn)}
-.live-stats{height:38px;flex:none;display:flex;align-items:center;gap:clamp(14px,4.5vw,28px);overflow:hidden}
-.stat{flex:0 1 auto;min-width:0;display:flex;align-items:center;gap:8px;color:var(--ink)}
+ .live-stats{height:42px;flex:none;display:flex;align-items:center;justify-content:center;gap:clamp(14px,4.5vw,28px);padding:6px 12px;border-radius:16px;background:color-mix(in srgb,var(--ink) 5%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,var(--ink) 6%,transparent) inset;overflow:hidden}
+.stat{flex:0 1 auto;min-width:0;display:flex;align-items:center;justify-content:center;gap:8px;color:var(--ink)}
 .stat .si{flex:none;width:auto;height:auto;display:grid;place-items:center;color:var(--acc)}
 .stat .si ha-icon{--mdc-icon-size:26px}
 .stat .sv{min-width:0}
-.stat b{display:block;font-size:22px;font-weight:650;white-space:nowrap;line-height:1}
-.stat.battstat{color:var(--acc)}
-.stat.battstat.low{color:var(--bad)} .stat.battstat.mid{color:var(--warn)}
-.barrow{height:14px;flex:none;display:flex;align-items:center;gap:10px}
-.bar{flex:1;height:4px;border-radius:3px;background:color-mix(in srgb,var(--ink) 10%,transparent);overflow:hidden}
-.bar i{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,color-mix(in srgb,var(--acc) 60%,#fff),var(--acc));transition:width .6s ease}
-.barrow small{flex:none;font-size:10.5px;color:var(--ink2);letter-spacing:.3px}
+.stat b{display:block;font-size:21px;font-weight:650;white-space:nowrap;line-height:1}
+.stat.battstat,.stat.battstat.low,.stat.battstat.mid{color:var(--ink)}
 
 .tabs{height:var(--tabs-h);display:flex;gap:4px;padding:0 12px;border-bottom:1px solid var(--line)}
 .tab{position:relative;flex:1 1 0;min-width:0;font-size:13.5px;font-weight:550;color:var(--ink2);display:inline-flex;gap:6px;justify-content:center;align-items:center;padding:0 4px;white-space:nowrap}
@@ -603,7 +596,7 @@ ha-icon{--mdc-icon-size:20px;display:inline-flex}
   .r-opt>label{width:56px;font-size:10px}
   .seg button{font-size:11.5px}
   .ring{width:60px;height:60px}
-  .live-stats{gap:clamp(8px,3vw,16px)}
+  .live-stats{gap:clamp(8px,3vw,16px);padding-left:8px;padding-right:8px}
   .stat{gap:6px}
   .stat .si ha-icon{--mdc-icon-size:23px}
   .stat b{font-size:19px}
@@ -931,13 +924,7 @@ class DreameMc1808Card extends HTMLElement {
       sub = esc(chgTxt || this.t('st_' + state));
     }
 
-    // current / previous run — never lifetime totals here
-    const live = state === 'cleaning' || state === 'paused' || state === 'returning';
-    const ct = this._n('clean_time'), ca = this._n('clean_area'), pr = this._n('progress');
-    const hasRun = ct !== null || ca !== null;
-    const caption = live ? this.t('now_run') : this._docked ? this.t('on_dock') : hasRun ? this.t('last_run') : this.t('last_run');
-    const barW = live && pr !== null && pr >= 0 && pr <= 100 ? Math.round(pr) : 0;
-    const barTxt = live && pr !== null && pr >= 0 && pr <= 100 ? `${this.t('progress')} ${Math.round(pr)}%` : caption;
+    const ct = this._n('clean_time'), ca = this._n('clean_area');
 
     return `<div class="hrow">
       <div class="avatar ${state === 'cleaning' ? 'live' : ''}"><ha-icon icon="${state === 'error' ? 'mdi:robot-vacuum-alert' : this._docked ? 'mdi:robot-vacuum-variant' : 'mdi:robot-vacuum'}"></ha-icon></div>
@@ -954,8 +941,7 @@ class DreameMc1808Card extends HTMLElement {
         <div class="sv"><b>${esc(this._fmtMin(ct))}</b></div></div>
       <div class="stat battstat ${bcls}"><div class="si"><ha-icon icon="${bicon}"></ha-icon></div>
         <div class="sv"><b>${batt === null ? '—' : Math.round(batt) + '%'}</b></div></div>
-    </div>
-    ${live && pr !== null && pr >= 0 && pr <= 100 ? `<div class="barrow"><div class="bar"><i style="width:${barW}%"></i></div><small>${esc(`${this.t('progress')} ${Math.round(pr)}%`)}</small></div>` : ''}`;
+    </div>`;
   }
 
   _htmlTabs() {
