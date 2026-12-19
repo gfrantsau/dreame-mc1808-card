@@ -1640,6 +1640,11 @@ class DreameMc1808Card extends HTMLElement {
     }
 
     const robot = this._dispPos;
+    const latest = points.at(-1);
+    if (Math.hypot(robot[0] - latest[0], robot[1] - latest[1]) <= 2) {
+      return points;
+    }
+
     const lag = 8 / this._cssScale();
     let best = null;
     let travelled = 0;
