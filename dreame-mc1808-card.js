@@ -1615,23 +1615,6 @@ class DreameMc1808Card extends HTMLElement {
     this._render();
   }
 
-  _appendTrailPoint(vac) {
-    const m = this._map;
-    if (!m?.tf || !Array.isArray(vac)) return;
-    const x = Number(vac[0]), y = Number(vac[1]);
-    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
-    const px = m.tf.fwd(x, y);
-    if (!this._inPlan(px[0], px[1])) return;
-    const last = this._trailVac.at(-1);
-    if (last) {
-      const lp = m.tf.fwd(last[0], last[1]);
-      const distance = Math.hypot(px[0] - lp[0], px[1] - lp[1]);
-      if (distance < 1.2) return;
-      if (distance > 90) return;
-    }
-    this._trailVac.push([x, y]);
-    if (this._trailVac.length > 2400) this._trailVac.shift();
-  }
 
   _smoothSvgPath(points) {
     if (points.length < 2) return '';
@@ -1747,11 +1730,7 @@ class DreameMc1808Card extends HTMLElement {
     const ch = this._chargerVac();
     let dockPx = null;
 
-    if (this._chargerGeometryStable && this._lastChargerPx && this._inCrop(this._lastChargerPx[0], this._lastChargerPx[1])) {
-      dockPx = [...this._lastChargerPx];
-    }
-
-    if (!dockPx && m.tf && ch) {
+    if (m.tf && ch) {
       const [du, dv] = m.tf.fwd(ch[0], ch[1]);
       if (this._inPlan(du, dv) || this._inCrop(du, dv)) dockPx = [du, dv];
     }
@@ -1767,14 +1746,6 @@ class DreameMc1808Card extends HTMLElement {
       if (sprite) dockPx = [sprite.cx, sprite.cy];
     }
 
-    if (dockPx) this._lastChargerPx = [...dockPx];
-    if (dockPx) {
-      const r = 9 / s;
-      out += `<g transform="translate(${dockPx[0].toFixed(2)} ${dockPx[1].toFixed(2)})">
-        <rect x="${(-r).toFixed(2)}" y="${(-r * 0.75).toFixed(2)}" width="${(r * 2).toFixed(2)}" height="${(r * 1.5).toFixed(2)}"
-          rx="${(r * 0.45).toFixed(2)}" fill="rgba(10,16,28,.88)" stroke="var(--acc)" stroke-width="${(1.6 / s).toFixed(2)}"/>
-        <path d="M ${(-r * 0.22).toFixed(2)} ${(-r * 0.34).toFixed(2)} L ${(r * 0.16).toFixed(2)} 0 L ${(-r * 0.05).toFixed(2)} 0 L ${(r * 0.22).toFixed(2)} ${(r * 0.36).toFixed(2)} L ${(-r * 0.16).toFixed(2)} 0 L ${(r * 0.05).toFixed(2)} 0 Z" fill="var(--acc)"/></g>`;
-    }
 
     if (m.rooms.length) {
       const rooms = this._rooms();
