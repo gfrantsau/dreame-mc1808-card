@@ -1,7 +1,9 @@
 /*!
-Dreame MC1808 Card v3.1.40 — Lovelace card for "Dreame MC1808 Card"
+Dreame MC1808 Card v3.1.41 — Lovelace card for "Dreame MC1808 Card"
 https://github.com/gfrantsau/dreame-mc1808-card
 
+v3.1.41
+• Persisted movement trails from a previous completed cleaning session are revealed immediately after a page/card reload instead of appearing only after a later state update or map interaction.
 v3.1.40
 • Zoom plus, minus and 100% reset buttons remain enabled whenever zoom controls are open; boundary presses simply keep the current zoom.
 v3.1.39
@@ -133,7 +135,7 @@ v3.1.27
 • Keeps stale raster PATH hidden once shared trail mode has started.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.40';
+const CARD_VERSION = '3.1.41';
 
 const HDR_H = 166;
 const TABS_H = 42;
@@ -1126,7 +1128,8 @@ class DreameMc1808Card extends HTMLElement {
     if (session !== this._trailSession) {
       this._trailSession = session;
       this._trailVac = normalized;
-      this._trailVisibleCount = 0;
+      const completedSession = ['docked', 'idle', 'error'].includes(this._state);
+      this._trailVisibleCount = completedSession ? normalized.length : 0;
       this._trailPendingTargetIndex = -1;
     } else if (normalized.length > 0 || this._trailVac.length === 0) {
       this._trailVac = normalized;

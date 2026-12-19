@@ -54,8 +54,8 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.40', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.40';/);
+test('version is patch release 3.1.41', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.41';/);
 });
 
 
@@ -657,6 +657,28 @@ test('returning to the dock never extends the movement trail', () => {
   assert.match(trailg.innerHTML, /M 0\.00 0\.00 L 100\.00 0\.00/);
   assert.doesNotMatch(trailg.innerHTML, /150,0/);
 });
+
+test('page reload immediately reveals a persisted completed session trail', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._trailSession = null;
+  card._trailVac = [];
+  card._trailVisibleCount = 0;
+  card._vid = 'vacuum.test';
+  card._hass = { states: { 'vacuum.test': { state: 'docked', attributes: {} } } };
+
+  card._syncSharedTrail({
+    attributes: {
+      movement_trail_session: 'previous-session',
+      movement_trail: [[10, 10], [20, 20], [30, 30]],
+    },
+  });
+
+  assert.equal(card._trailSession, 'previous-session');
+  assert.equal(card._trailVisibleCount, 3);
+  assert.deepEqual(card._trailVac, [[10, 10], [20, 20], [30, 30]]);
+});
+
 
 test('shared movement trail starts a new session with no points falsely acknowledged', () => {
   const { Card } = loadCardClass();
