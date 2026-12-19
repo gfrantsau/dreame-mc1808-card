@@ -1,7 +1,9 @@
 /*!
-Dreame MC1808 Card v3.1.39 — Lovelace card for "Dreame MC1808 Card"
+Dreame MC1808 Card v3.1.40 — Lovelace card for "Dreame MC1808 Card"
 https://github.com/gfrantsau/dreame-mc1808-card
 
+v3.1.40
+• Zoom plus, minus and 100% reset buttons remain enabled whenever zoom controls are open; boundary presses simply keep the current zoom.
 v3.1.39
 • Completed cleaning sessions now reveal the full persisted movement trail instead of leaving unacknowledged points hidden after the robot returns to the dock.
 • Trail styling is stronger and consistent across Whole home, Rooms and Zone modes.
@@ -131,7 +133,7 @@ v3.1.27
 • Keeps stale raster PATH hidden once shared trail mode has started.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.39';
+const CARD_VERSION = '3.1.40';
 
 const HDR_H = 166;
 const TABS_H = 42;
@@ -1596,9 +1598,9 @@ class DreameMc1808Card extends HTMLElement {
     const zoom = Number.isFinite(this._ui.mapZoom) ? this._ui.mapZoom : 1;
     const lockIcon = controlsOpen ? 'mdi:lock-open-variant' : 'mdi:lock';
     const zoomControls = controlsOpen
-      ? `<button class="iconbtn" data-a="map_zoom_in" ${zoom >= MAP_ZOOM_MAX ? 'disabled' : ''} title="Zoom in" aria-label="Zoom in"><ha-icon icon="mdi:plus"></ha-icon></button>
-         <button class="iconbtn" data-a="map_zoom_out" ${zoom <= MAP_ZOOM_MIN ? 'disabled' : ''} title="Zoom out" aria-label="Zoom out"><ha-icon icon="mdi:minus"></ha-icon></button>
-         <button class="iconbtn zoomreset" data-a="map_zoom_reset" ${Math.abs(zoom - 1) < 0.001 ? 'disabled' : ''} title="Reset zoom to 100%" aria-label="Reset zoom to 100%">100%</button>`
+      ? `<button class="iconbtn" data-a="map_zoom_in" title="Zoom in" aria-label="Zoom in"><ha-icon icon="mdi:plus"></ha-icon></button>
+         <button class="iconbtn" data-a="map_zoom_out" title="Zoom out" aria-label="Zoom out"><ha-icon icon="mdi:minus"></ha-icon></button>
+         <button class="iconbtn zoomreset" data-a="map_zoom_reset" title="Reset zoom to 100%" aria-label="Reset zoom to 100%">100%</button>`
       : '';
     this.shadowRoot.getElementById('maparea').innerHTML =
       `<div class="maptools">${badge}<div class="mapzoomtools">
