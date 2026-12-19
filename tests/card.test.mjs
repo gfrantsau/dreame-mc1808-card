@@ -613,9 +613,9 @@ test('Control tab no longer renders spin controls', () => {
 });
 
 test('map status badges are mutually exclusive and use the correct operating state', () => {
-  assert.match(SOURCE, /const opmode = String\(this\._v\('opmode'\) \|\| ''\)\.trim\(\)\.toLowerCase\(\);/);
+  assert.match(SOURCE, /_mapBadgeHtml\(\)/);
   assert.match(SOURCE, /const mapping = opmode === 'fast mapping';/);
-  assert.match(SOURCE, /const cleaning = st === 'cleaning' && !mapping;/);
+  assert.match(SOURCE, /const cleaning = this\._state === 'cleaning' && !mapping;/);
   assert.match(SOURCE, /this\.t\('mapping'\)/);
   assert.match(SOURCE, /this\.t\('live'\)/);
   assert.match(SOURCE, /live: 'LIVE'/);
