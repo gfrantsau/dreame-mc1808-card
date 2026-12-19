@@ -344,6 +344,7 @@ test('movement trail remains immutable when the robot moves or turns back', () =
     floorBox: [-100, -100, 300, 300],
   };
   card._trailVac = [[0, 0], [100, 0], [100, 50], [50, 50]];
+  card._trailVisibleCount = 4;
   card._dispPos = [50, 50];
   card._posKind = 'live';
   card._cssScale = () => 1;
@@ -407,6 +408,7 @@ test('returning to the dock never extends the movement trail', () => {
     floorBox: [-100, -100, 300, 300],
   };
   card._trailVac = [[0, 0], [100, 0]];
+  card._trailVisibleCount = 2;
   card._dispPos = [150, 0];
   card._posKind = 'live';
   card._cssScale = () => 1;
@@ -448,6 +450,7 @@ test('shared trail survives repeated position polling', () => {
   card._vid = 'vacuum.test';
   card._hass = { states: { 'vacuum.test': { state: 'cleaning', attributes: {} } } };
   card._trailVac = [[10, 20], [30, 40]];
+  card._trailVisibleCount = 2;
   card._trailSession = 'session-1';
   card._resolveRobot = () => ({ p: [40, 50], kind: 'live' });
   card._posTarget = [30, 40];
