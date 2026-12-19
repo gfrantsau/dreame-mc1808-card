@@ -350,7 +350,7 @@ test('shared movement trail is used so different card clients render the same ro
     },
   });
   assert.equal(card._trailSession, 'new');
-  assert.deepEqual(Array.from(card._trailVac), [[10, 20], [30, 40]]);
+  assert.equal(JSON.stringify(card._trailVac), JSON.stringify([[10, 20], [30, 40]]));
 
   card._syncSharedTrail({
     attributes: {
@@ -358,7 +358,7 @@ test('shared movement trail is used so different card clients render the same ro
       movement_trail: [[10, 20], [30, 40], [50, 60]],
     },
   });
-  assert.deepEqual(Array.from(card._trailVac), [[10, 20], [30, 40], [50, 60]]);
+  assert.equal(JSON.stringify(card._trailVac), JSON.stringify([[10, 20], [30, 40], [50, 60]]));
 });
 
 test('joining an active cleaning session does not erase the shared trail during position polling', () => {
