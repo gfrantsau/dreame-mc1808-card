@@ -54,8 +54,8 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.42', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.42';/);
+test('version is patch release 3.1.43', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.43';/);
 });
 
 
@@ -505,6 +505,17 @@ test('release workflow uses guarded release-branch pushes or manual dispatch', (
   assert.doesNotMatch(workflow, /tags:\s*\n\s*- 'v\*'/);
   assert.match(workflow, /Delete temporary release branch[\s\S]*contains\(github\.event\.head_commit\.message, '\[release\]'\)/);
 });
+
+test('release workflow is idempotent when duplicate runs race on the same release', () => {
+  const workflow = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'release.yml'), 'utf8');
+
+  assert.match(workflow, /if gh release create "\$TAG_NAME"/);
+  assert.match(workflow, /elif gh release view "\$TAG_NAME"/);
+  assert.match(workflow, /Release \\$TAG_NAME was already created by another workflow run/);
+  assert.match(workflow, /gh api --method DELETE "repos\/\$REPOSITORY\/git\/refs\/heads\/\$BRANCH_NAME"/);
+  assert.match(workflow, /already deleted by another workflow run/);
+});
+
 
 test('configuration clamps map height and accepts the current visual-editor keys', () => {
   const { Card } = loadCardClass();
