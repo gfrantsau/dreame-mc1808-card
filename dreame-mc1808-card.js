@@ -1138,7 +1138,7 @@ class DreameMc1808Card extends HTMLElement {
       if (best >= 0 && bestDistance <= 3) return best;
     }
 
-    if (!this._map?.tf) return -1;
+    if (typeof this._map?.tf?.fwd !== 'function') return -1;
     let best = -1;
     let bestDistance = Infinity;
     for (let i = this._trailVisibleCount; i < this._trailVac.length; i++) {
