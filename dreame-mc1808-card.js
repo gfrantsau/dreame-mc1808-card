@@ -1,7 +1,10 @@
 /*!
-Dreame MC1808 Card v3.1.37 — Lovelace card for "Dreame MC1808 Card"
+Dreame MC1808 Card v3.1.38 — Lovelace card for "Dreame MC1808 Card"
 https://github.com/gfrantsau/dreame-mc1808-card
 
+v3.1.38
+• Saved movement trail points are rendered throughout the active map crop instead of being discarded solely because they fall outside the detected floor box.
+• Zoomed maps now use a real scrollable viewport with the map centered on the viewport after each zoom step.
 v3.1.37
 • Replaced the map refresh control with a lock toggle. When unlocked, vertical +/− controls appear under the lock and resize the map around its center.
 v3.1.36
@@ -124,7 +127,7 @@ v3.1.27
 • Keeps stale raster PATH hidden once shared trail mode has started.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.37';
+const CARD_VERSION = '3.1.38';
 
 const HDR_H = 166;
 const TABS_H = 42;
@@ -1588,7 +1591,11 @@ class DreameMc1808Card extends HTMLElement {
          <button class="iconbtn" data-a="map_tools_toggle" title="${controlsOpen ? 'Lock map controls' : 'Unlock map controls'}" aria-label="${controlsOpen ? 'Lock map controls' : 'Unlock map controls'}"><ha-icon icon="${lockIcon}"></ha-icon></button>
          ${zoomControls}
        </div></div>
-       <div class="mapwrap ${cls}" id="mapwrap"><canvas id="mcv"></canvas><svg id="mov" viewBox="${c.x} ${c.y} ${c.w} ${c.h}" preserveAspectRatio="none"></svg></div>
+       <div class="mapviewport" id="mapviewport">
+         <div class="mapstage" id="mapstage">
+           <div class="mapwrap ${cls}" id="mapwrap"><canvas id="mcv"></canvas><svg id="mov" viewBox="${c.x} ${c.y} ${c.w} ${c.h}" preserveAspectRatio="none"></svg></div>
+         </div>
+       </div>
        <div class="maphint" id="maphint"></div>`;
     const wrap = this.shadowRoot.getElementById('mapwrap');
     this._fitMapWrap();
@@ -1604,28 +1611,42 @@ class DreameMc1808Card extends HTMLElement {
 
   _fitMapWrap() {
     const area = this.shadowRoot.getElementById('maparea');
+    const viewport = this.shadowRoot.getElementById('mapviewport');
+    const stage = this.shadowRoot.getElementById('mapstage');
     const wrap = this.shadowRoot.getElementById('mapwrap');
     const mm = this._map;
-    if (!area || !wrap || !mm?.crop) return;
-    const aw = area.clientWidth - 20, ah = area.clientHeight - 20;
+    if (!area || !viewport || !stage || !wrap || !mm?.crop) return;
+    const aw = viewport.clientWidth - 20, ah = viewport.clientHeight - 20;
     if (aw <= 0 || ah <= 0) return;
-    const s = Math.min(aw / mm.crop.w, ah / mm.crop.h);
+    const scale = Math.min(aw / mm.crop.w, ah / mm.crop.h);
     const zoom = clamp(Number(this._ui.mapZoom) || 1, MAP_ZOOM_MIN, MAP_ZOOM_MAX);
-    const w = Math.max(8, mm.crop.w * s * zoom);
-    const h = Math.max(8, mm.crop.h * s * zoom);
+    const w = Math.max(8, mm.crop.w * scale * zoom);
+    const h = Math.max(8, mm.crop.h * scale * zoom);
+    const sw = Math.max(viewport.clientWidth, w + 20);
+    const sh = Math.max(viewport.clientHeight, h + 20);
+    stage.style.width = `${sw}px`;
+    stage.style.height = `${sh}px`;
     wrap.style.width = `${w}px`;
     wrap.style.height = `${h}px`;
-    wrap.style.left = `${(area.clientWidth - w) / 2}px`;
-    wrap.style.top = `${(area.clientHeight - h) / 2}px`;
+    wrap.style.left = `${(sw - w) / 2}px`;
+    wrap.style.top = `${(sh - h) / 2}px`;
     this._scheduleCompose();
   }
 
+  _centerMapViewport() {
+    const viewport = this.shadowRoot.getElementById('mapviewport');
+    const stage = this.shadowRoot.getElementById('mapstage');
+    if (!viewport || !stage) return;
+    viewport.scrollLeft = Math.max(0, (stage.scrollWidth - viewport.clientWidth) / 2);
+    viewport.scrollTop = Math.max(0, (stage.scrollHeight - viewport.clientHeight) / 2);
+  }
   _changeMapZoom(delta) {
     const current = clamp(Number(this._ui.mapZoom) || 1, MAP_ZOOM_MIN, MAP_ZOOM_MAX);
     const next = clamp(Math.round((current + delta) * 10) / 10, MAP_ZOOM_MIN, MAP_ZOOM_MAX);
     if (next === current) return;
     this._ui.mapZoom = next;
     this._fitMapWrap();
+    this._centerMapViewport();
     this._paintOverlay();
   }
 
@@ -1724,7 +1745,7 @@ class DreameMc1808Card extends HTMLElement {
 
     for (const vac of visible) {
       const p = m.tf.fwd(vac[0], vac[1]);
-      if (!this._inPlan(p[0], p[1])) continue;
+      if (!this._inPlan(p[0], p[1]) && !this._inCrop(p[0], p[1])) continue;
       const previous = canonical.at(-1);
       if (!previous || Math.hypot(p[0] - previous[0], p[1] - previous[1]) > 1) {
         canonical.push(p);
