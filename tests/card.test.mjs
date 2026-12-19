@@ -54,8 +54,8 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.52', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.52';/);
+test('version is patch release 3.1.53', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.53';/);
 });
 
 test('cleaning modes render Rooms, All, Zone and default to All', () => {
@@ -84,6 +84,14 @@ test('Passes control no longer shows the Rooms & zones hint', () => {
 
   assert.doesNotMatch(html, /rooms & zones/i);
   assert.doesNotMatch(html, /для комнат и зон/i);
+});
+
+test('Cleaning progress is removed from the card source', () => {
+  assert.doesNotMatch(SOURCE, /progress/i);
+  assert.doesNotMatch(SOURCE, /barrow/);
+  assert.doesNotMatch(SOURCE, /class="bar"/);
+  assert.doesNotMatch(SOURCE, /Cleaning progress/i);
+  assert.doesNotMatch(SOURCE, /Прогресс/i);
 });
 
 test('Clean header uses compact Area, Time and Battery metrics without stat tiles', () => {
@@ -122,6 +130,9 @@ test('Clean header uses compact Area, Time and Battery metrics without stat tile
   assert.doesNotMatch(html, /class="barrow"/);
   assert.match(html, /mdi:crop-free/);
   assert.match(html, /mdi:history/);
+  assert.match(SOURCE, /\.live-stats\{[^}]*justify-content:center/);
+  assert.match(SOURCE, /\.live-stats\{[^}]*background:color-mix\(in srgb,var\(--ink\) 5%,transparent\)/);
+  assert.match(SOURCE, /\.stat\.battstat,\.stat\.battstat\.low,\.stat\.battstat\.mid\{color:var\(--ink\)\}/);
 });
 
 test('card renders Xiaomi raster-path without a canonical movement trail', () => {
