@@ -2088,7 +2088,7 @@ class DreameMc1808Card extends HTMLElement {
       case 'resume': this._f(this._vac('start')); break;
       case 'pause': this._f(this._vac('pause')); break;
       case 'stop': this._f(this._vac('stop')); break;
-      case 'home': this._f(this._vac('return_to_base')); break;
+      case 'home': this._exitRemote(); this._f(this._vac('return_to_base')); break;
       case 'locate': this._f(this._vac('locate')); this._toast(this.t('started')); break;
       case 'toggle': this._f(this._toggle(v)); break;
       case 'sound': this._f(this._press('b_sound')); break;
@@ -2112,10 +2112,6 @@ class DreameMc1808Card extends HTMLElement {
         if (ui.armed === v) { ui.armed = null; this._f(this._press(v)); this._toast(this.t('started')); }
         else { ui.armed = v; clearTimeout(this._armT); this._armT = setTimeout(() => { ui.armed = null; this._render(); }, 3500); }
         this._render();
-        break;
-      case 'home':
-        this._exitRemote();
-        this._f(this._vac('return_to_base'));
         break;
       default: break;
     }
