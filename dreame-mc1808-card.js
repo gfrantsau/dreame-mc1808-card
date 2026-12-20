@@ -10,6 +10,7 @@ v3.1.70
 • Removed corner clamping for the marker; invalid coordinates are rejected instead of being silently moved to the map edge.
 • Full automated test suite passes on Node.js 24.
 • Restored the canvas helper methods removed during the robot-position refactor; map composition now has explicit regression coverage.
+• Uses the integration-owned persistent map-space robot coordinate as the primary Idle/reload fallback, avoiding a client-side transform refit.
 v3.1.69
 • Restores integration-persisted robot coordinates through the map's canonical calibration transform before trying the adaptive fitted transform, preventing reloads from losing the stale marker when self-calibration differs.
 
@@ -207,7 +208,7 @@ v3.1.27
 • Keeps stale raster PATH hidden once shared trail mode has started.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.71';
+const CARD_VERSION = '3.1.72';
 
 const HDR_H = 114;
 const TABS_H = 42;
@@ -1498,6 +1499,16 @@ class DreameMc1808Card extends HTMLElement {
     if (vp && typeof vp.x === 'number' && typeof vp.y === 'number') return [vp.x, vp.y];
     return null;
   }
+
+  _lastIntegrationMapPos() {
+    let mp = this._s('image')?.attributes?.last_robot_map_position;
+    if (Array.isArray(mp)) mp = { x: mp[0], y: mp[1] };
+    if (mp && Number.isFinite(Number(mp.x)) && Number.isFinite(Number(mp.y))) {
+      return [Number(mp.x), Number(mp.y)];
+    }
+    return null;
+  }
+
   _lastIntegrationPosVac() {
     let vp = this._s('image')?.attributes?.last_robot_position;
     if (Array.isArray(vp)) vp = { x: vp[0], y: vp[1] };
@@ -1584,6 +1595,12 @@ class DreameMc1808Card extends HTMLElement {
         this._rememberRobotPixel(p);
         return { p, kind: 'live', vac: [...vp] };
       }
+    }
+
+    const persistedMap = this._lastIntegrationMapPos();
+    if (persistedMap && this._robotPixelUsable(persistedMap)) {
+      this._lastRobotPx = [...persistedMap];
+      return { p: [...persistedMap], kind: 'stale' };
     }
 
     const persisted = this._lastIntegrationPosVac();
