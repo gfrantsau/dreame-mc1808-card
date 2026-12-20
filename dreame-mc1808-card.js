@@ -2,6 +2,10 @@
 Dreame MC1808 Card v3.1.56 — Lovelace card for "Dreame MC1808 Card"
 https://github.com/gfrantsau/dreame-mc1808-card
 
+v3.1.57
+• Manual control is terminated when the page is hidden or unloaded, so reopening Home Assistant cannot resume an active remote-control session.
+• Replaced the manual-control Exit action with a Dock action that returns the vacuum to the dock and is enabled only while manual control is active.
+
 v3.1.56
 • Replaced the map 100% zoom-reset control text with the requested circular undo-style icon.
 
@@ -162,7 +166,7 @@ v3.1.27
 • Keeps stale raster PATH hidden once shared trail mode has started.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.56';
+const CARD_VERSION = '3.1.57';
 
 const HDR_H = 114;
 const TABS_H = 42;
@@ -612,6 +616,8 @@ class DreameMc1808Card extends HTMLElement {
     this._ui = { tab: 'clean', mode: 'all', sel: [], zone: null, roomRep: null, zoneRep: null, armed: null, mapBusy: false, speed: 'normal', mapToolsOpen: false, mapZoom: 1 };
     this._map = null; this._mapKey = null; this._cache = {}; this._built = false;
     this._toastTimer = null; this._tick = null; this._hold = null; this._remoteActive = false;
+    this._visibilityHandler = () => this._handlePageVisibility();
+    this._pageHideHandler = () => this._deactivateManualControl();
     this._lastRefs = null;
     this._dispPos = null; this._posTarget = null; this._posAnim = null; this._posKind = 'none';
     this._rasterPathSession = null; this._rasterPathVisible = true; this._rasterPathHideRevision = null; this._rasterPathRevision = null; this._mapGesture = null;
@@ -636,6 +642,9 @@ class DreameMc1808Card extends HTMLElement {
     this._ui.mapZoom = 1;
     this._resolvedAt = 0; this._cache = {}; this._lastRefs = null; this._built = false;
     this._rasterPathSession = null; this._rasterPathVisible = true; this._rasterPathHideRevision = null; this._lastRobotVac = null; this._lastChargerVac = null; this._dispPos = null; this._posTarget = null;
+    this._stopHold(false);
+    this._exitRemote();
+    this._remoteActive = false;
     this.style.setProperty('--map-h', `${clamp(Number(this._cfg.map_height) || DEFAULT_MAP_H, 160, 520)}px`);
     if (this._hass) this._render();
   }
@@ -663,6 +672,13 @@ class DreameMc1808Card extends HTMLElement {
   getGridOptions() { return { columns: 12, min_columns: 6, rows: 'auto' }; }
 
   connectedCallback() {
+    this._deactivateManualControl();
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+      document.addEventListener('visibilitychange', this._visibilityHandler);
+    }
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('pagehide', this._pageHideHandler);
+    }
     this._tick = setInterval(() => this._render(), 15000);
     this._posTick = setInterval(() => {
       if (this._state === 'cleaning' || this._state === 'returning') this._updateLivePosition();
@@ -678,6 +694,12 @@ class DreameMc1808Card extends HTMLElement {
     clearInterval(this._posTick);
     this._posTick = null;
     this._tabsRO?.disconnect(); this._tabsRO = null;
+    if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+      document.removeEventListener('visibilitychange', this._visibilityHandler);
+    }
+    if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+      window.removeEventListener('pagehide', this._pageHideHandler);
+    }
     this._stopHold(false);
     this._exitRemote();
     this._stopPosAnim();
@@ -1115,7 +1137,7 @@ class DreameMc1808Card extends HTMLElement {
           <span class="c"></span>${b('back', 'mdi:chevron-down', 'back')}<span class="c"></span>
         </div>
       </div>
-      <div class="block"><div style="height:46px"><button class="btn" data-a="manual_exit" ${this._remoteActive ? '' : 'disabled'}><ha-icon icon="mdi:exit-to-app"></ha-icon>${this.t('manual_exit')}</button></div></div>`;
+      <div class="block"><div style="height:46px"><button class="btn" data-a="manual_dock" ${this._remoteActive ? '' : 'disabled'}><ha-icon icon="mdi:home"></ha-icon>${this.t('dock')}</button></div></div>`;
   }
 
   _ago(iso) {
@@ -2075,7 +2097,11 @@ class DreameMc1808Card extends HTMLElement {
         else { ui.armed = v; clearTimeout(this._armT); this._armT = setTimeout(() => { ui.armed = null; this._render(); }, 3500); }
         this._render();
         break;
-      case 'manual_exit': this._exitRemote(); this._render(); break;
+      case 'manual_dock':
+        this._exitRemote();
+        this._f(this._vac('return_to_base'));
+        this._render();
+        break;
       default: break;
     }
   }
@@ -2127,6 +2153,18 @@ class DreameMc1808Card extends HTMLElement {
       }
       this._toast(this.t('started'));
     } catch (e) {}
+  }
+
+  _handlePageVisibility(state = typeof document !== 'undefined' ? document.visibilityState : 'visible') {
+    if (state !== 'hidden') return;
+    this._deactivateManualControl();
+  }
+
+  _deactivateManualControl() {
+    this._stopHold(true);
+    if (!this._remoteActive) return;
+    this._exitRemote();
+    if (this._ui.tab === 'manual') this._render();
   }
 
   _exitRemote() {
