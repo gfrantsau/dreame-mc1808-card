@@ -8,6 +8,7 @@ v3.1.70
 • Dock coordinates no longer overwrite the remembered robot coordinate.
 • The robot marker is revalidated and repaired continuously while the map is present.
 • Removed corner clamping for the marker; invalid coordinates are rejected instead of being silently moved to the map edge.
+• Full automated test suite passes on Node.js 24.
 v3.1.69
 • Restores integration-persisted robot coordinates through the map's canonical calibration transform before trying the adaptive fitted transform, preventing reloads from losing the stale marker when self-calibration differs.
 
