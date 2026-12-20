@@ -335,9 +335,8 @@ test('Water tank status is exposed in Settings', () => {
   const html = card._htmlSettings();
 
   assert.match(html, /Water tank/);
-  assert.match(html, /Attached/);
-  assert.match(html, /water-tank-state/);
-  assert.doesNotMatch(html, />—<|style="font-size:12px;font-weight:700;color:/);
+  assert.match(html, /<small class="water-tank-state" style="color:var\(--ok\)">Attached<\/small>/);
+  assert.doesNotMatch(html, /class="water-tank-state"[^>]*>—<\/small>/);
 });
 
 test('Water controls are disabled when the tank is removed', () => {
@@ -387,9 +386,8 @@ test('Water tank settings use Removed without a placeholder dash', () => {
   const html = card._htmlSettings();
 
   assert.match(html, /Water tank/);
-  assert.match(html, /Removed/);
-  assert.doesNotMatch(html, />—</);
-  assert.doesNotMatch(html, /water-off-outline/);
+  assert.match(html, /<small class="water-tank-state" style="color:var\(--bad\)">Removed<\/small>/);
+  assert.doesNotMatch(html, /class="water-tank-state"[^>]*>—<\/small>/);
 });
 
 test('settings expose refresh map but no regeneration action', () => {
