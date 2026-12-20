@@ -826,7 +826,7 @@ test('integration-persisted robot position survives the docked fallback path use
     crop: { x: 0, y: 0, w: 200, h: 200 },
     sprites: [],
   };
-  card._docked = true;
+  Object.defineProperty(card, '_docked', { configurable: true, get: () => true });
   const fix = card._resolveRobot();
   assert.deepEqual(Array.from(fix?.p || []), [123, 156]);
   assert.equal(fix?.kind, 'stale');
