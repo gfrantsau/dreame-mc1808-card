@@ -54,8 +54,8 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.65', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.65';/);
+test('version is patch release 3.1.66', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.66';/);
 });
 
 test('cleaning modes render Rooms, All, Zone and default to All', () => {
@@ -810,7 +810,7 @@ test('robot position is read from the integration for idle fallback', () => {
   card._hass = {
     states: {
       'vacuum.test': { state: 'idle', attributes: {} },
-      'image.test': { attributes: { last_robot_position: { x: 123, y: 456 } } },
+      'image.test': { attributes: { last_robot_position: { x: 123, y: 156 } } },
     },
   };
   card._map = {
@@ -820,7 +820,7 @@ test('robot position is read from the integration for idle fallback', () => {
     sprites: [],
   };
   const fix = card._resolveRobot();
-  assert.deepEqual(Array.from(fix?.p || []), [123, 456]);
+  assert.deepEqual(Array.from(fix?.p || []), [123, 156]);
   assert.equal(fix?.kind, 'stale');
 });
 
