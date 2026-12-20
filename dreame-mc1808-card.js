@@ -676,7 +676,7 @@ class DreameMc1808Card extends HTMLElement {
     this._ui.mapToolsOpen = false;
     this._ui.mapZoom = 1;
     this._resolvedAt = 0; this._cache = {}; this._lastRefs = null; this._built = false;
-    this._rasterPathSession = null; this._rasterPathVisible = true; this._rasterPathHideRevision = null; this._lastRobotVac = null this._lastChargerVac = null; this._dispPos = null; this._posTarget = null;
+    this._rasterPathSession = null; this._rasterPathVisible = true; this._rasterPathHideRevision = null; this._lastRobotVac = null; this._lastChargerVac = null; this._dispPos = null; this._posTarget = null;
     this._stopHold(false);
     this._exitRemote();
     this._remoteActive = false;
