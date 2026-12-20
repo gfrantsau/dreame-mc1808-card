@@ -988,7 +988,7 @@ test('marker heartbeat can restore a persisted pixel position without a current 
   assert.deepEqual(Array.from(card._posTarget || []), [72, 84]);
   assert.deepEqual(Array.from(card._dispPos || []), [72, 84]);
   assert.equal(card._posKind, 'stale');
-  assert.match(robotg.innerHTML, /translate\\(72\\.00 84\\.00\\)/);
+  assert.match(robotg.innerHTML, /translate\(72\.00 84\.00\)/);
 });
 
 test('marker refresh heartbeat is not restricted to cleaning or returning states', () => {
