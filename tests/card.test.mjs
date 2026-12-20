@@ -802,46 +802,53 @@ test('robot marker pulse is always rendered', () => {
   assert.match(robotg.innerHTML, /repeatCount="indefinite"/);
 });
 
-test('robot position persists across card reloads and restores for idle fallback', () => {
-  const { Card, context } = loadCardClass();
-  const storage = new Map();
-  context.window.localStorage = {
-    getItem: (key) => storage.get(key) ?? null,
-    setItem: (key, value) => storage.set(key, value),
-  };
-
-  const first = new Card();
-  first._vid = 'vacuum.test';
-  first._rememberRobotVac([123, 456]);
-
-  const second = new Card();
-  second._vid = 'vacuum.test';
-  second._restoreRobotVac();
-
-  assert.deepEqual(Array.from(second._lastRobotVac || []), [123, 456]);
-  assert.equal(storage.has('dreame-mc1808-card:robot-position:vacuum.test'), true);
-});
-
-test('idle fallback uses the persisted robot position when vacuum_position is unavailable', () => {
+test('robot position is read from the integration for idle fallback', () => {
   const { Card } = loadCardClass();
   const card = new Card();
   card._vid = 'vacuum.test';
+  card._ents = { image: 'image.test' };
   card._hass = {
     states: {
       'vacuum.test': { state: 'idle', attributes: {} },
+      'image.test': { attributes: { last_robot_position: { x: 123, y: 456 } } },
     },
   };
-  card._lastRobotVac = [50, 60];
   card._map = {
     tf: { fwd: (x, y) => [x, y] },
-    floorBox: [0, 0, 100, 100],
-    crop: { x: 0, y: 0, w: 100, h: 100 },
+    floorBox: [0, 0, 200, 200],
+    crop: { x: 0, y: 0, w: 200, h: 200 },
     sprites: [],
   };
-  card._ents = {};
   const fix = card._resolveRobot();
-  assert.deepEqual(Array.from(fix?.p || []), [50, 60]);
+  assert.deepEqual(Array.from(fix?.p || []), [123, 456]);
   assert.equal(fix?.kind, 'stale');
+});
+
+test('current vacuum_position overrides the integration persisted fallback', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._vid = 'vacuum.test';
+  card._ents = { image: 'image.test' };
+  card._hass = {
+    states: {
+      'vacuum.test': { state: 'cleaning', attributes: {} },
+      'image.test': {
+        attributes: {
+          vacuum_position: { x: 10, y: 20 },
+          last_robot_position: { x: 100, y: 200 },
+        },
+      },
+    },
+  };
+  card._map = {
+    tf: { fwd: (x, y) => [x, y] },
+    floorBox: [0, 0, 300, 300],
+    crop: { x: 0, y: 0, w: 300, h: 300 },
+    sprites: [],
+  };
+  const fix = card._resolveRobot();
+  assert.deepEqual(Array.from(fix?.p || []), [10, 20]);
+  assert.equal(fix?.kind, 'live');
 });
 
 test('Control tab no longer renders spin controls', () => {
