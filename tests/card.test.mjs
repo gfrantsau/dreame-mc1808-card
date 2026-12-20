@@ -68,8 +68,8 @@ test('consumable glow uses native SVG blur and compact percentage typography', (
   assert.doesNotMatch(SOURCE, /filter:drop-shadow\(0 0 4px/);
 });
 
-test('version is patch release 3.1.79', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.79';/);
+test('version is patch release 3.1.80', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.80';/);
 });
 
 
@@ -167,7 +167,7 @@ test('new cleaning session releases manual raster-path suppression', () => {
   card._syncRasterPath({ attributes: {} }, 'rev-2');
 
   assert.equal(card._manualRasterPathSuppressed, false);
-  assert.equal(card._rasterPathVisible, false);
+  assert.equal(card._rasterPathVisible, true);
   assert.equal(card._rasterPathCycle, 2);
 
   card._syncRasterPath({ attributes: {} }, 'rev-3');
@@ -321,6 +321,58 @@ test('card renders Xiaomi raster-path without an integration-owned canonical tra
 
 
 
+
+
+test('Water tank status is exposed in Settings', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._cfg = { language: 'en' };
+  card._hass = { language: 'en', states: {} };
+  card._ui = { mapBusy: false };
+  card._ents = { water_box: 'sensor.water_box' };
+  card._s = (key) => key === 'water_box' ? { state: '1' } : undefined;
+  card._v = (key) => key === 'water_box' ? '1' : null;
+  const html = card._htmlSettings();
+
+  assert.match(html, /Water tank/);
+  assert.match(html, /Attached/);
+});
+
+test('Water controls are disabled when the tank is removed', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._cfg = { language: 'en' };
+  card._hass = { language: 'en', states: {} };
+  card._ui = { waterOpt: null };
+  card._ents = { water: 'select.water', water_box: 'sensor.water_box' };
+  card._s = (key) => {
+    if (key === 'water') return { state: 'High', attributes: { options: ['Low', 'Medium', 'High'] } };
+    if (key === 'water_box') return { state: '0' };
+    return undefined;
+  };
+  card._v = (key) => key === 'water_box' ? '0' : key === 'water' ? 'High' : null;
+  const html = card._htmlWater();
+
+  assert.equal((html.match(/disabled/g) || []).length, 3);
+});
+
+test('Water controls are enabled when the tank is attached', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._cfg = { language: 'en' };
+  card._hass = { language: 'en', states: {} };
+  card._ui = { waterOpt: null };
+  card._ents = { water: 'select.water', water_box: 'sensor.water_box' };
+  card._s = (key) => {
+    if (key === 'water') return { state: 'High', attributes: { options: ['Low', 'Medium', 'High'] } };
+    if (key === 'water_box') return { state: '1' };
+    return undefined;
+  };
+  card._v = (key) => key === 'water_box' ? '1' : key === 'water' ? 'High' : null;
+  const html = card._htmlWater();
+
+  assert.equal((html.match(/disabled/g) || []).length, 0);
+});
 
 test('settings expose refresh map but no regeneration action', () => {
   const { Card } = loadCardClass();

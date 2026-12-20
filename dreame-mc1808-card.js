@@ -2,6 +2,10 @@
 Dreame MC1808 Card v3.1.74 — Lovelace card for "Dreame MC1808 Card"
 https://github.com/gfrantsau/dreame-mc1808-card
 
+v3.1.80
+• Added a Water tank status block to Settings with Attached / Removed state.
+• Water level controls on the Clean tab are disabled when the water tank is removed.
+
 v3.1.79
 • Removed the card's dependency on the integration-owned canonical movement trail.
 • Raster-path lifecycle is now tracked locally from vacuum state transitions, so the card no longer needs movement_trail_session.
@@ -233,7 +237,7 @@ v3.1.27
 • Keeps stale raster PATH hidden once shared trail mode has started.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.79';
+const CARD_VERSION = '3.1.80';
 
 const HDR_H = 114;
 const TABS_H = 42;
@@ -289,6 +293,7 @@ const ENT = {
   map_error: ['sensor', 'Map error'],
   image: ['image', 'Map'],
   water: ['select', 'Water level'],
+  water_box: ['sensor', 'Water box'],
   volume: ['number', 'Volume'],
   room_repeats: ['number', 'Room repeats'],
   zone_repeats: ['number', 'Zone repeats'],
@@ -328,7 +333,7 @@ const I18N = {
     st_cleaning: 'Уборка', st_docked: 'На базе', st_idle: 'Ожидает', st_paused: 'Пауза',
     st_returning: 'Едет на базу', st_error: 'Ошибка', st_unavailable: 'Недоступен', st_unknown: 'Нет данных',
     charging: 'Заряжается', charged: 'Заряжен', going_charge: 'Едет заряжаться',
-    suction: 'Мощность', water: 'Вода', repeats: 'Проходов',
+    suction: 'Мощность', water: 'Вода', repeats: 'Проходов', water_tank: 'Бак воды', water_attached: 'Установлен', water_removed: 'Снят',
     fan: { Silent: 'Тихий', Standard: 'Стандарт', Strong: 'Сильный', Turbo: 'Турбо' },
     wl: { Low: 'Мало', Medium: 'Средне', High: 'Много' },
     start_all: 'Начать уборку', start_rooms: 'Убрать комнаты', start_zone: 'Убрать зону',
@@ -389,7 +394,7 @@ const I18N = {
     st_cleaning: 'Cleaning', st_docked: 'Docked', st_idle: 'Idle', st_paused: 'Paused',
     st_returning: 'Returning', st_error: 'Error', st_unavailable: 'Unavailable', st_unknown: 'No data',
     charging: 'Charging', charged: 'Charged', going_charge: 'Going to charge',
-    suction: 'Suction', water: 'Water', repeats: 'Passes',
+    suction: 'Suction', water: 'Water', repeats: 'Passes', water_tank: 'Water tank', water_attached: 'Attached', water_removed: 'Removed',
     fan: { Silent: 'Quiet', Standard: 'Standard', Strong: 'Strong', Turbo: 'Turbo' },
     wl: { Low: 'Low', Medium: 'Medium', High: 'High' },
     start_all: 'Start cleaning', start_rooms: 'Clean rooms', start_zone: 'Clean zone',
@@ -888,6 +893,16 @@ class DreameMc1808Card extends HTMLElement {
     if (o && Date.now() - o.t < 6000) { const j = this._fanList().indexOf(o.v); if (j >= 0) return j; }
     const i = this._fanList().indexOf(this._vs?.attributes?.fan_speed); return i < 0 ? 1 : i;
   }
+  _waterTankAttached() {
+    const raw = this._v('water_box');
+    if (raw === null) return null;
+    const value = String(raw).trim().toLowerCase();
+    if (value === '1' || value === 'on' || value === 'attached' || value === 'true') return true;
+    if (value === '0' || value === 'off' || value === 'removed' || value === 'false') return false;
+    const n = Number(value);
+    return n === 1 ? true : n === 0 ? false : null;
+  }
+
   _waterOpts() { return this._s('water')?.attributes?.options || ['Low', 'Medium', 'High']; }
   _waterIdx() {
     const o = this._ui.waterOpt;
@@ -1100,8 +1115,10 @@ class DreameMc1808Card extends HTMLElement {
   }
   _htmlWater() {
     if (!this._ents.water) return `<label>${this.t('water')}</label><div class="seg"><button disabled>—</button></div>`;
+    const attached = this._waterTankAttached();
+    const disabled = attached !== true ? ' disabled' : '';
     const wo = this._waterOpts(), wi = this._waterIdx();
-    return `<label>${this.t('water')}</label><div class="seg">${wo.map((w, i) => `<button class="${i === wi ? 'on' : ''}" data-a="water" data-v="${esc(w)}">${esc(this.tt('wl', w))}</button>`).join('')}</div>`;
+    return `<label>${this.t('water')}</label><div class="seg">${wo.map((w, i) => `<button class="${i === wi ? 'on' : ''}" data-a="water" data-v="${esc(w)}"${disabled}>${esc(this.tt('wl', w))}</button>`).join('')}</div>`;
   }
   _htmlRepeats() {
     const active = this._ui.mode !== 'all';
@@ -1213,6 +1230,16 @@ class DreameMc1808Card extends HTMLElement {
         this._ents.b_sound ? `<button class="iconbtn" style="color:var(--acc);background:color-mix(in srgb,var(--acc) 14%,transparent)" data-a="sound" title="${esc(this.t('test_sound'))}"><ha-icon icon="mdi:play-circle-outline"></ha-icon></button>` : '',
         `<div class="slidebox"><input type="range" min="0" max="100" step="5" value="${vol ?? 0}" data-a="volume"><b id="volv">${vol === null ? '—' : Math.round(vol) + '%'}</b></div>`);
     }
+    const waterTank = this._waterTankAttached();
+    const waterTankLabel = waterTank === true ? this.t('water_attached') : waterTank === false ? this.t('water_removed') : '—';
+    const waterTankIcon = waterTank === true ? 'mdi:water-check-outline' : waterTank === false ? 'mdi:water-off-outline' : 'mdi:water-outline';
+    const waterTankColor = waterTank === true ? 'var(--ok)' : waterTank === false ? 'var(--ink2)' : 'var(--ink2)';
+    const waterTankCard = card(
+      waterTankIcon,
+      this.t('water_tank'),
+      waterTankLabel,
+      `<span style="font-size:12px;font-weight:700;color:${waterTankColor}">${esc(waterTankLabel)}</span>`
+    );
     let mapCard = '';
     if (sm) {
       mapCard = card('mdi:content-save-cog-outline', this.t('save_map'), this.t('save_map_hint'),
@@ -1227,7 +1254,7 @@ class DreameMc1808Card extends HTMLElement {
       <div style="margin-top:10px">
         <div class="kv"><span>${this.t('last_updated')}</span><b>${upd ? esc(this._ago(upd)) : '—'}</b></div>
       </div></div>`;
-    return `<div class="grid g2">${quiet}${sound}${mapCard}${diag}</div>`;
+    return `<div class="grid g2">${waterTankCard}${quiet}${sound}${mapCard}${diag}</div>`;
   }
 
   _htmlManual() {
@@ -2273,7 +2300,11 @@ class DreameMc1808Card extends HTMLElement {
       case 'zone_clear': ui.zone = null; this._paintOverlay(); this._render(); break;
       case 'fan': ui.fanOpt = { v, t: Date.now() }; this._render(); this._f(this._vac('set_fan_speed', { fan_speed: v })); break;
       case 'water':
-        if (this._ents.water) { ui.waterOpt = { v, t: Date.now() }; this._render(); this._f(this._call('select', 'select_option', { option: v }, { entity_id: this._ents.water })); }
+        if (this._ents.water && this._waterTankAttached() === true) {
+          ui.waterOpt = { v, t: Date.now() };
+          this._render();
+          this._f(this._call('select', 'select_option', { option: v }, { entity_id: this._ents.water }));
+        }
         break;
       case 'rep': this._stepRepeats(Number(v)); break;
       case 'speed': ui.speed = v; this._render(); break;
