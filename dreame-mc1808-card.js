@@ -2,6 +2,10 @@
 Dreame MC1808 Card v3.1.74 — Lovelace card for "Dreame MC1808 Card"
 https://github.com/gfrantsau/dreame-mc1808-card
 
+v3.1.79
+• Removed the card's dependency on the integration-owned canonical movement trail.
+• Raster-path lifecycle is now tracked locally from vacuum state transitions, so the card no longer needs movement_trail_session.
+
 v3.1.78
 • Entering Control mode now requests a fresh map and suppresses the previous cleaning trail immediately.
 • The previous trail stays hidden during manual control and becomes available again automatically when a new cleaning session starts.
@@ -229,7 +233,7 @@ v3.1.27
 • Keeps stale raster PATH hidden once shared trail mode has started.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.78';
+const CARD_VERSION = '3.1.79';
 
 const HDR_H = 114;
 const TABS_H = 42;
@@ -696,7 +700,7 @@ class DreameMc1808Card extends HTMLElement {
     this._pageHideHandler = () => this._deactivateManualControl();
     this._lastRefs = null;
     this._dispPos = null; this._posTarget = null; this._posAnim = null; this._posKind = 'none'; this._lastRobotPx = null;
-    this._rasterPathSession = null; this._rasterPathVisible = true; this._rasterPathHideRevision = null; this._rasterPathRevision = null; this._manualTrailSuppressed = false; this._mapGesture = null;
+    this._rasterPathCycle = 0; this._rasterPathCycleActive = false; this._rasterPathState = null; this._rasterPathVisible = true; this._rasterPathHideRevision = null; this._rasterPathRevision = null; this._manualRasterPathSuppressed = false; this._mapGesture = null;
     this._lastRobotVac = null;
     this._lastChargerVac = null;
     this._ro = null; this._composeRaf = null; this._posTick = null;
@@ -717,7 +721,7 @@ class DreameMc1808Card extends HTMLElement {
     this._ui.mapToolsOpen = false;
     this._ui.mapZoom = 1;
     this._resolvedAt = 0; this._cache = {}; this._lastRefs = null; this._built = false;
-    this._rasterPathSession = null; this._rasterPathVisible = true; this._rasterPathHideRevision = null; this._manualTrailSuppressed = false; this._lastRobotVac = null; this._lastChargerVac = null; this._lastRobotPx = null; this._dispPos = null; this._posTarget = null;
+    this._rasterPathCycle = 0; this._rasterPathCycleActive = false; this._rasterPathState = null; this._rasterPathVisible = true; this._rasterPathHideRevision = null; this._manualRasterPathSuppressed = false; this._lastRobotVac = null; this._lastChargerVac = null; this._lastRobotPx = null; this._dispPos = null; this._posTarget = null;
     this._stopHold(false);
     this._exitRemote();
     this._remoteActive = false;
@@ -1258,39 +1262,43 @@ class DreameMc1808Card extends HTMLElement {
     return `${Math.floor(hh / 24)} ${this._lang === 'ru' ? 'дн.' : 'd'} ${this.t('ago')}`;
   }
 
-  _syncRasterSession(img, revision) {
-    const session = img?.attributes?.movement_trail_session || null;
-    if (!session) return;
-
+  _syncRasterPath(img, revision) {
+    const state = this._state;
     const freshMapFrame = this._rasterPathRevision !== null
       && revision !== null
       && revision !== this._rasterPathRevision;
 
-    if (this._rasterPathSession === null) {
-      this._rasterPathSession = session;
-      this._rasterPathVisible = true;
+    if (this._rasterPathState === null) {
+      this._rasterPathState = state;
+      this._rasterPathCycleActive = ['cleaning', 'paused', 'returning'].includes(state);
+      if (this._rasterPathCycleActive) this._rasterPathCycle = 1;
+      this._rasterPathVisible = !this._manualRasterPathSuppressed;
       this._rasterPathHideRevision = null;
       this._rasterPathRevision = revision;
       return;
     }
 
-    if (session !== this._rasterPathSession) {
-      this._rasterPathSession = session;
-      this._manualTrailSuppressed = false;
-      this._rasterPathVisible = freshMapFrame;
-      this._rasterPathHideRevision = freshMapFrame ? null : revision;
-      this._rasterPathRevision = revision;
-      return;
+    if (state === 'docked' || state === 'charging') {
+      this._rasterPathCycleActive = false;
     }
 
-    if (this._manualTrailSuppressed) {
+    if (state === 'cleaning' && !this._rasterPathCycleActive) {
+      this._rasterPathCycle += 1;
+      this._rasterPathCycleActive = true;
+      this._manualRasterPathSuppressed = false;
       this._rasterPathVisible = false;
       this._rasterPathHideRevision = revision;
-    } else if (!this._rasterPathVisible && revision !== this._rasterPathHideRevision) {
+    }
+
+    if (this._manualRasterPathSuppressed) {
+      this._rasterPathVisible = false;
+      this._rasterPathHideRevision = revision;
+    } else if (!this._rasterPathVisible && freshMapFrame) {
       this._rasterPathVisible = true;
       this._rasterPathHideRevision = null;
     }
 
+    this._rasterPathState = state;
     this._rasterPathRevision = revision;
   }
 
@@ -1300,7 +1308,7 @@ class DreameMc1808Card extends HTMLElement {
     if (!area) return;
     const img = this._s('image');
     const revision = img?.attributes?.map_fetched_at || img?.attributes?.entity_picture || img?.last_updated || null;
-    this._syncRasterSession(img, revision);
+    this._syncRasterPath(img, revision);
     const hasMap = img && img.state !== 'unavailable' && img.attributes?.entity_picture;
     if (!hasMap) {
       this._teardownMap();
@@ -1344,7 +1352,7 @@ class DreameMc1808Card extends HTMLElement {
       cx.drawImage(im, 0, 0);
       let src = null;
       try { src = cx.getImageData(0, 0, w, h); } catch (e) { src = null; }
-      this._map = { w, h, src, im, session: img.attributes.movement_trail_session || null, owner: null, rooms: [], tfCal: makeTransform(img.attributes.calibration_points), tf: null, crop: null, floor: null, path: null, bright: null, sprites: [] };
+      this._map = { w, h, src, im, cycle: this._rasterPathCycle, owner: null, rooms: [], tfCal: makeTransform(img.attributes.calibration_points), tf: null, crop: null, floor: null, path: null, bright: null, sprites: [] };
       this._map.tf = this._map.tfCal;
       this._detectRooms();
       this._analyze();
@@ -1364,12 +1372,11 @@ class DreameMc1808Card extends HTMLElement {
       } else {
         this._chooseTransform();
       }
-      const sameMapSession = !!previousMap
+      const sameRasterCycle = !!previousMap
         && previousMap.w === w
         && previousMap.h === h
-        && previousMap.session
-        && previousMap.session === this._map.session;
-      const preservePosition = sameMapSession && !!this._dispPos && !!previousMap?.tf;
+        && previousMap.cycle === this._map.cycle;
+      const preservePosition = sameRasterCycle && !!this._dispPos && !!previousMap?.tf;
       if (!preservePosition) {
         this._stopPosAnim();
         this._posTarget = null;
@@ -2383,7 +2390,7 @@ class DreameMc1808Card extends HTMLElement {
     this._stopHold(false);
     if (!this._remoteActive) {
       this._remoteActive = true;
-      this._manualTrailSuppressed = true;
+      this._manualRasterPathSuppressed = true;
       this._rasterPathVisible = false;
       this._rasterPathHideRevision = this._rasterPathRevision;
       this._scheduleCompose();
