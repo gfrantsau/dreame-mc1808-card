@@ -54,8 +54,8 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.56', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.56';/);
+test('version is patch release 3.1.57', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.57';/);
 });
 
 test('cleaning modes render Rooms, All, Zone and default to All', () => {
@@ -434,7 +434,7 @@ test('Zone Clear action actually clears the selected zone', () => {
   assert.equal(renders, 1);
 });
 
-test('Exit manual mode is always visible and disabled until activated', () => {
+test('Dock action is visible and disabled until manual control is active', () => {
   const { Card } = loadCardClass();
   const card = new Card();
   card._cfg = { language: 'en' };
@@ -443,13 +443,59 @@ test('Exit manual mode is always visible and disabled until activated', () => {
 
   card._remoteActive = false;
   const inactive = card._htmlManual();
-  assert.match(inactive, /data-a="manual_exit"/);
-  assert.match(inactive, /data-a="manual_exit" disabled/);
+  assert.match(inactive, /data-a="manual_dock"/);
+  assert.match(inactive, /data-a="manual_dock" disabled/);
+  assert.match(inactive, /mdi:home/);
 
   card._remoteActive = true;
   const active = card._htmlManual();
-  assert.match(active, /data-a="manual_exit"/);
-  assert.doesNotMatch(active, /data-a="manual_exit" disabled/);
+  assert.match(active, /data-a="manual_dock"/);
+  assert.doesNotMatch(active, /data-a="manual_dock" disabled/);
+});
+
+test('hidden page always terminates manual control', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._ui = { tab: 'manual' };
+  card._remoteActive = true;
+
+  let stopCalls = 0;
+  let exitCalls = 0;
+  let renderCalls = 0;
+  card._stopHold = (sendStop) => { if (sendStop) stopCalls += 1; };
+  card._exitRemote = () => { exitCalls += 1; card._remoteActive = false; };
+  card._render = () => { renderCalls += 1; };
+
+  card._handlePageVisibility('hidden');
+
+  assert.equal(stopCalls, 1);
+  assert.equal(exitCalls, 1);
+  assert.equal(renderCalls, 1);
+  assert.equal(card._remoteActive, false);
+});
+
+test('Dock action exits manual control and sends the vacuum to the dock', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._ui = { tab: 'manual' };
+  card._remoteActive = true;
+  let exited = 0;
+  let docked = 0;
+  let renders = 0;
+  card._exitRemote = () => { exited += 1; card._remoteActive = false; };
+  card._vac = (name) => { if (name === 'return_to_base') docked += 1; return Promise.resolve(); };
+  card._f = () => {};
+  card._render = () => { renders += 1; };
+
+  card._onClick({
+    target: {
+      closest: () => ({ tagName: 'BUTTON', dataset: { a: 'manual_dock' } }),
+    },
+  });
+
+  assert.equal(exited, 1);
+  assert.equal(docked, 1);
+  assert.equal(renders, 1);
 });
 
 test('Care keeps Consumables and reset note but removes Overall wear', () => {
