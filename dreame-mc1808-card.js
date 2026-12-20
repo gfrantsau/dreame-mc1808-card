@@ -2,6 +2,9 @@
 Dreame MC1808 Card v3.1.74 — Lovelace card for "Dreame MC1808 Card"
 https://github.com/gfrantsau/dreame-mc1808-card
 
+v3.1.76
+• Restored continuous robot-marker interpolation across normal map-frame updates by preserving the active position animation when map geometry is stable.
+
 v3.1.75
 • Restored the previous Exit manual mode icon (`mdi:exit-to-app`) for the active Control mode exit action.
 • Stabilized map geometry while the vacuum is Returning: transient map-frame crop changes no longer move the map viewport during the return-to-dock sequence.
@@ -218,7 +221,7 @@ v3.1.27
 • Keeps stale raster PATH hidden once shared trail mode has started.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.75';
+const CARD_VERSION = '3.1.76';
 
 const HDR_H = 114;
 const TABS_H = 42;
@@ -1349,9 +1352,12 @@ class DreameMc1808Card extends HTMLElement {
       } else {
         this._chooseTransform();
       }
-      this._stopPosAnim();
-      this._posTarget = null;
-      this._dispPos = null;
+      const preservePosition = stableGeometry && !!previousMap?.tf && !!this._dispPos;
+      if (!preservePosition) {
+        this._stopPosAnim();
+        this._posTarget = null;
+        this._dispPos = null;
+      }
       const mapDomExists = !!this.shadowRoot.getElementById('mapwrap');
       if (!stableGeometry || !mapDomExists) this._buildMapDom();
       this._scheduleCompose();

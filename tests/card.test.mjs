@@ -68,8 +68,8 @@ test('consumable glow uses native SVG blur and compact percentage typography', (
   assert.doesNotMatch(SOURCE, /filter:drop-shadow\(0 0 4px/);
 });
 
-test('version is patch release 3.1.75', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.75';/);
+test('version is patch release 3.1.76', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.76';/);
 });
 
 
@@ -92,6 +92,12 @@ test('Returning keeps the existing map geometry even when a new frame crop jitte
   Object.defineProperty(card, '_state', { configurable: true, get: () => 'returning' });
   assert.equal(card._shouldHoldReturningMapGeometry(card._map, 640, 360), true);
   assert.equal(card._shouldHoldReturningMapGeometry(card._map, 800, 450), false);
+});
+
+
+test('stable map reloads preserve the current robot interpolation state', () => {
+  assert.match(SOURCE, /const preservePosition = stableGeometry && !!previousMap\?\.tf && !!this\._dispPos/);
+  assert.match(SOURCE, /if \(!preservePosition\) \{\n        this\._stopPosAnim\(\);/);
 });
 
 test('cleaning modes render Rooms, All, Zone and default to All', () => {
