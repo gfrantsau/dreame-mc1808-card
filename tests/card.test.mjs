@@ -54,8 +54,8 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.60', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.60';/);
+test('version is patch release 3.1.61', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.61';/);
 });
 
 test('cleaning modes render Rooms, All, Zone and default to All', () => {
@@ -443,14 +443,14 @@ test('Dock action is visible and disabled until manual control is active', () =>
 
   card._remoteActive = false;
   const inactive = card._htmlManual();
-  assert.match(inactive, /data-a="manual_dock"/);
-  assert.doesNotMatch(inactive, /data-a="manual_dock" disabled/);
+  assert.match(inactive, /data-a="home"/);
+  assert.doesNotMatch(inactive, /data-a="home"/);
   assert.match(inactive, /mdi:home-import-outline/);
 
   card._remoteActive = true;
   const active = card._htmlManual();
-  assert.match(active, /data-a="manual_dock"/);
-  assert.doesNotMatch(active, /data-a="manual_dock" disabled/);
+  assert.match(active, /data-a="home"/);
+  assert.doesNotMatch(active, /data-a="home"/);
 });
 
 test('hidden page always terminates manual control', () => {
@@ -474,51 +474,58 @@ test('hidden page always terminates manual control', () => {
   assert.equal(card._remoteActive, false);
 });
 
-test('Dock action matches Clean behavior and changes to Stop after activation', () => {
+test('Control Dock exactly follows Clean state-driven Dock and Stop behavior', () => {
   const { Card } = loadCardClass();
   const card = new Card();
   card._cfg = { language: 'en' };
   card._hass = { language: 'en' };
   card._ui = { tab: 'manual', speed: 'normal' };
-  card._remoteActive = true;
-  card._manualDocking = false;
+
+  let renders = 0;
   let exited = 0;
   const calls = [];
-  let renders = 0;
-  card._exitRemote = () => { exited += 1; card._remoteActive = false; };
-  card._vac = (name) => { calls.push(name); return Promise.resolve(); };
   card._f = () => {};
   card._render = () => { renders += 1; };
+  card._exitRemote = () => { exited += 1; };
+  card._vac = (name) => { calls.push(name); return Promise.resolve(); };
 
-  const home = card._htmlManual();
-  assert.match(home, /mdi:home-import-outline/);
-  assert.match(home, />Dock<\/button>/);
-  assert.doesNotMatch(home, /class="btn danger"/);
+  card._hass = { language: 'en', states: { 'vacuum.test': { state: 'docked', attributes: {} } } };
+  card._vid = 'vacuum.test';
+
+  const docked = card._htmlManual();
+  assert.match(docked, /mdi:home-import-outline/);
+  assert.match(docked, /data-a="home"/);
+  assert.match(docked, />Dock<\/button>/);
+  assert.doesNotMatch(docked, /class="btn danger"/);
 
   card._onClick({
     target: {
-      closest: () => ({ tagName: 'BUTTON', dataset: { a: 'manual_dock' } }),
+      closest: () => ({ tagName: 'BUTTON', dataset: { a: 'home' } }),
     },
   });
-
-  assert.equal(exited, 1);
   assert.deepEqual(calls, ['return_to_base']);
-  assert.equal(card._manualDocking, true);
+  assert.equal(exited, 1);
+  assert.equal(renders, 0);
 
-  const stop = card._htmlManual();
-  assert.match(stop, /class="btn danger"/);
-  assert.match(stop, /mdi:stop/);
-  assert.match(stop, />Stop<\/button>/);
+  const stillDocked = card._htmlManual();
+  assert.match(stillDocked, /mdi:home-import-outline/);
+  assert.match(stillDocked, /data-a="home"/);
+  assert.match(stillDocked, />Dock<\/button>/);
+  assert.doesNotMatch(stillDocked, /class="btn danger"/);
+
+  Object.defineProperty(card, '_vs', { configurable: true, get: () => ({ state: 'returning' }) });
+  const returning = card._htmlManual();
+  assert.match(returning, /mdi:stop/);
+  assert.match(returning, /data-a="stop"/);
+  assert.match(returning, /class="btn danger"/);
+  assert.match(returning, />Stop<\/button>/);
 
   card._onClick({
     target: {
-      closest: () => ({ tagName: 'BUTTON', dataset: { a: 'manual_dock' } }),
+      closest: () => ({ tagName: 'BUTTON', dataset: { a: 'stop' } }),
     },
   });
-
   assert.deepEqual(calls, ['return_to_base', 'stop']);
-  assert.equal(card._manualDocking, false);
-  assert.equal(renders, 2);
 });
 
 test('Care keeps Consumables and reset note but removes Overall wear', () => {
@@ -844,14 +851,14 @@ test('Control tab uses the requested labels and state-specific instruction', () 
   const inactive = card._htmlManual();
   assert.match(inactive, /Press a direction button to activate control mode/);
   assert.match(inactive, /Dock/);
-  assert.doesNotMatch(inactive, /data-a="manual_dock" disabled/);
+  assert.doesNotMatch(inactive, /data-a="home"/);
   assert.doesNotMatch(inactive, /Press and hold a direction button to move the robot/);
 
   card._remoteActive = true;
   const active = card._htmlManual();
   assert.match(active, /Press and hold a direction button to move the robot/);
   assert.match(active, /Dock/);
-  assert.doesNotMatch(active, /data-a="manual_dock" disabled/);
+  assert.doesNotMatch(active, /data-a="home"/);
   assert.doesNotMatch(active, /Press a direction button to activate control mode/);
 });
 
