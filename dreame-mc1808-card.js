@@ -2,6 +2,9 @@
 Dreame MC1808 Card v3.1.56 — Lovelace card for "Dreame MC1808 Card"
 https://github.com/gfrantsau/dreame-mc1808-card
 
+v3.1.67
+• Reuses the integration-persisted robot position when an idle/charging state enters the docked fallback path, so the marker survives a card/page reload.
+
 v3.1.58
 • Dock now uses the same broom icon as the Clean tab.
 
@@ -190,7 +193,7 @@ v3.1.27
 • Keeps stale raster PATH hidden once shared trail mode has started.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.66';
+const CARD_VERSION = '3.1.67';
 
 const HDR_H = 114;
 const TABS_H = 42;
@@ -1531,8 +1534,11 @@ class DreameMc1808Card extends HTMLElement {
         }
       }
       if (m.sprites.length) return { p: [m.sprites[0].cx, m.sprites[0].cy], kind: 'dock' };
-      if (this._lastRobotVac) {
-        const [u, v] = m.tf.fwd(this._lastRobotVac[0], this._lastRobotVac[1]);
+      const persisted = this._lastIntegrationPosVac();
+      const fallback = persisted || this._lastRobotVac;
+      if (fallback) {
+        this._lastRobotVac = [...fallback];
+        const [u, v] = m.tf.fwd(fallback[0], fallback[1]);
         if (this._inPlan(u, v)) return { p: [u, v], kind: 'stale' };
         if (this._inCrop(u, v)) return { p: [u, v], kind: 'stale' };
       }
