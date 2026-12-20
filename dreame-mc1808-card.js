@@ -1798,6 +1798,69 @@ class DreameMc1808Card extends HTMLElement {
     this._refreshMapFoot();
   }
 
+  _scheduleCompose() {
+    if (this._composeRaf) return;
+    this._composeRaf = requestAnimationFrame(() => { this._composeRaf = null; this._compose(); });
+  }
+  _compose() {
+    const m = this._map;
+    const wrap = this.shadowRoot.getElementById('mapwrap');
+    const cv = this.shadowRoot.getElementById('mcv');
+    if (!m || !wrap || !cv || !m.crop) return;
+    const rect = wrap.getBoundingClientRect();
+    if (rect.width < 8 || rect.height < 8) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const W = Math.max(2, Math.round(rect.width * dpr));
+    const H = Math.max(2, Math.round(rect.height * dpr));
+    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+    const ctx = cv.getContext('2d');
+    ctx.clearRect(0, 0, W, H);
+    if (!m.src || !m.floor) {
+      ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(m.im, m.crop.x, m.crop.y, m.crop.w, m.crop.h, 0, 0, W, H);
+      return;
+    }
+    const acc = STATE_RGB[this._state] || STATE_RGB.docked;
+    const pathCol = MAP_PATH_COLOR;
+    const wallCol = mix3(WALL_COL, acc, 0.25);
+    const crop = m.crop;
+    const fm = this._upscaleCrop(this._maskCanvas(m.floor, m.w, m.h), crop, W, H);
+    const pm = this._upscaleCrop(this._maskCanvas(m.path, m.w, m.h), crop, W, H);
+    const roomsMode = this._ui.mode === 'rooms';
+    let rm = null;
+    if (roomsMode && m.owner && m.rooms.length) {
+      const sel = new Set(this._ui.sel.map((id) => m.rooms.findIndex((r) => r.id === id)).filter((i) => i >= 0));
+      const hasSel = sel.size > 0;
+      rm = this._upscaleCrop(this._maskCanvas(m.owner, m.w, m.h, (i) => {
+        const o = m.owner[i];
+        if (o < 0) return [0, 0, 0];
+        const base = roomColor(m.rooms[o]?.id) || [140, 150, 170];
+        if (!hasSel) return base;
+        return sel.has(o) ? mix3(base, [255, 255, 255], 0.18) : mix3(base, [36, 44, 62], 0.66);
+      }), crop, W, H);
+      const own = this._upscaleCrop(this._maskCanvas(Uint8Array.from(m.owner, (v) => (v >= 0 ? 1 : 0)), m.w, m.h), crop, W, H);
+      for (let i = 0; i < W * H; i++) rm[i * 4 + 3] = own[i * 4 + 3];
+    }
+    const cov = new Float32Array(W * H);
+    for (let i = 0; i < W * H; i++) cov[i] = smoothstep(0.30, 0.62, fm[i * 4 + 3] / 255);
+    const out = ctx.createImageData(W, H), o = out.data;
+    const g = Math.max(12, Math.round(W / 22));
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = y * W + x, p = i * 4, c0 = cov[i];
+      if (c0 <= 0.004) { o[p + 3] = 0; continue; }
+      let col = mix3(SURF_A, SURF_B, (x / W) * 0.45 + (y / H) * 0.55);
+      if (x % g === 0 || y % g === 0) col = mix3(col, GRID_COL, 0.30);
+      if (rm && rm[p + 3] > 30) col = mix3(col, [rm[p], rm[p + 1], rm[p + 2]], (rm[p + 3] / 255) * (this._ui.sel.length ? 0.62 : 0.48));
+      const pa = this._rasterPathVisible ? smoothstep(0.22, 0.72, pm[p + 3] / 255) : 0;
+      if (pa > 0.001) col = mix3(col, pathCol, pa * 0.92);
+      const edge = c0 > 0.5 && (
+        (x > 0 ? cov[i - 1] : 0) < 0.5 || (x < W - 1 ? cov[i + 1] : 0) < 0.5 ||
+        (y > 0 ? cov[i - W] : 0) < 0.5 || (y < H - 1 ? cov[i + W] : 0) < 0.5);
+      if (edge) col = mix3(col, wallCol, 0.92);
+      o[p] = col[0]; o[p + 1] = col[1]; o[p + 2] = col[2]; o[p + 3] = Math.round(c0 * 255);
+    }
+    ctx.putImageData(out, 0, 0);
+  }
   _mapBadgeHtml() {
     const opmode = String(this._v('opmode') || '').trim().toLowerCase();
     const mapping = opmode === 'fast mapping';
