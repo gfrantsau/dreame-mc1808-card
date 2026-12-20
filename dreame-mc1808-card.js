@@ -12,6 +12,10 @@ v3.1.70
 • Restored the canvas helper methods removed during the robot-position refactor; map composition now has explicit regression coverage.
 • Uses the integration-owned persistent map-space robot coordinate as the primary Idle/reload fallback, avoiding a client-side transform refit.
 • Release v3.1.72 [release]
+
+v3.1.73
+• Replaced SVG CSS drop-shadow consumable glow with a native SVG Gaussian blur for reliable iPhone/Safari rendering.
+• Reduced consumable percentage text to 13px and tightened line metrics so 100% stays comfortably inside the ring.
 v3.1.69
 • Restores integration-persisted robot coordinates through the map's canonical calibration transform before trying the adaptive fitted transform, preventing reloads from losing the stale marker when self-calibration differs.
 
@@ -209,7 +213,7 @@ v3.1.27
 • Keeps stale raster PATH hidden once shared trail mode has started.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.72';
+const CARD_VERSION = '3.1.73';
 
 const HDR_H = 114;
 const TABS_H = 42;
@@ -603,7 +607,7 @@ ha-icon{--mdc-icon-size:20px;display:inline-flex}
 .gauge{display:flex;flex-direction:column;align-items:center;gap:7px;text-align:center}
 .ring{position:relative;width:70px;height:70px}
 .ring svg{width:100%;height:100%;transform:rotate(-90deg);overflow:visible}
-.ring .v{position:absolute;inset:0;display:grid;place-items:center;font-weight:700;font-size:16px}
+.ring .v{position:absolute;inset:0;display:grid;place-items:center;font-weight:700;font-size:13px;line-height:1;letter-spacing:-.15px}
 .gauge .gn{font-size:12.5px;font-weight:600;line-height:1.2}
 .gauge .gl{font-size:11px;color:var(--ink2);margin-top:-3px;min-height:14px}
 .rbtn{margin-top:2px;font-size:11.5px;font-weight:650;padding:6px 12px;border-radius:10px;background:color-mix(in srgb,var(--ink) 9%,transparent)}
@@ -1126,13 +1130,24 @@ class DreameMc1808Card extends HTMLElement {
       const pct = vals[i], left = this._n(hk);
       const col = consumableColor(pct);
       const off = pct === null ? C : C * (1 - clamp(pct, 0, 100) / 100);
-      const glow = pct === null ? '' : `filter:drop-shadow(0 0 4px ${col})`;
       const armed = this._ui.armed === bk;
+      const glowId = `consumable-glow-${i}`;
+      const glow = pct === null ? '' : `
+        <circle cx="35" cy="35" r="${R}" fill="none" stroke="${col}" stroke-width="7" stroke-linecap="round"
+          stroke-dasharray="${C.toFixed(2)}" stroke-dashoffset="${off.toFixed(2)}"
+          opacity=".62" filter="url(#${glowId})"/>
+      `;
       return `<div class="card gauge">
-        <div class="ring"><svg viewBox="0 0 70 70">
+        <div class="ring"><svg viewBox="0 0 70 70" overflow="visible">
+          <defs>
+            <filter id="${glowId}" x="-40%" y="-40%" width="180%" height="180%" filterUnits="objectBoundingBox" color-interpolation-filters="sRGB">
+              <feGaussianBlur stdDeviation="2.8" />
+            </filter>
+          </defs>
           <circle cx="35" cy="35" r="${R}" fill="none" stroke="currentColor" stroke-opacity=".13" stroke-width="7"/>
+          ${glow}
           <circle cx="35" cy="35" r="${R}" fill="none" stroke="${col}" stroke-width="7" stroke-linecap="round"
-            style="${glow}" stroke-dasharray="${C.toFixed(2)}" stroke-dashoffset="${off.toFixed(2)}"/></svg>
+            stroke-dasharray="${C.toFixed(2)}" stroke-dashoffset="${off.toFixed(2)}"/></svg>
           <div class="v">${pct === null ? '—' : Math.round(pct) + '%'}</div></div>
         <div class="gn">${esc(this.t(label))}</div>
         <div class="gl">${left === null ? '' : `${Math.round(left)} ${this.t('hr')} ${this.t('left')}`}</div>
