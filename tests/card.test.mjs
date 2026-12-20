@@ -54,8 +54,8 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.69', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.69';/);
+test('version is patch release 3.1.70', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.70';/);
 });
 
 test('cleaning modes render Rooms, All, Zone and default to All', () => {
@@ -673,17 +673,17 @@ test('release workflow normalizes an optional v prefix for manual dispatch', () 
 test('release workflow uses guarded release-branch pushes or manual dispatch', () => {
   const workflow = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'release.yml'), 'utf8');
 
-  assert.ok(workflow.includes('create:'));
+  assert.doesNotMatch(workflow, /\n\s*create:\s*$/m);
   assert.match(workflow, /\n\s*push:\n/);
-  assert.ok(workflow.includes("github.event_name == 'create'"));
   assert.ok(workflow.includes("github.event_name == 'push'"));
+  assert.doesNotMatch(workflow, /github\.event_name == 'create'/);
   assert.ok(workflow.includes("startsWith(github.ref_name, 'release/v')"));
   assert.ok(workflow.includes("contains(github.event.head_commit.message, '[release]')"));
   assert.ok(workflow.includes('gh release create "$TAG_NAME"'));
   assert.ok(workflow.includes('--target "$TARGET_SHA"'));
   assert.ok(workflow.includes('TARGET_SHA="$(git rev-parse HEAD)"'));
   assert.doesNotMatch(workflow, /tags:\s*\n\s*- 'v\*'/);
-  assert.match(workflow, /Delete temporary release branch[\s\S]*contains\(github\.event\.head_commit\.message, '\[release\]'\)/);
+  assert.match(workflow, /Delete temporary release branch[\s\S]*github\.event_name == 'push'/);
 });
 
 test('release workflow is idempotent when duplicate runs race on the same release', () => {
@@ -926,6 +926,71 @@ test('current vacuum_position overrides the integration persisted fallback', () 
   const fix = card._resolveRobot();
   assert.deepEqual(Array.from(fix?.p || []), [10, 20]);
   assert.equal(fix?.kind, 'live');
+});
+
+test('docked charger position does not overwrite the remembered robot vacuum coordinate', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._vid = 'vacuum.test';
+  card._ents = { image: 'image.test' };
+  card._hass = {
+    states: {
+      'vacuum.test': { state: 'docked', attributes: {} },
+      'image.test': { attributes: { charger: [90, 90] } },
+    },
+  };
+  card._map = {
+    tf: { fwd: (x, y) => [x, y] },
+    tfCal: null,
+    floorBox: [0, 0, 100, 100],
+    crop: { x: 0, y: 0, w: 100, h: 100 },
+    sprites: [],
+  };
+  card._lastRobotVac = [10, 20];
+
+  const fix = card._resolveRobot();
+
+  assert.deepEqual(Array.from(fix.p), [90, 90]);
+  assert.equal(fix.kind, 'dock');
+  assert.deepEqual(Array.from(card._lastRobotVac), [10, 20]);
+});
+
+test('robot marker remains available from the last map pixel when all position transforms are temporarily unavailable', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._map = {
+    tf: null,
+    tfCal: null,
+    crop: { x: 0, y: 0, w: 200, h: 200 },
+    w: 200,
+    h: 200,
+    sprites: [],
+  };
+  card._lastRobotPx = [72, 84];
+
+  const fix = card._resolveRobot();
+
+  assert.deepEqual(Array.from(fix.p), [72, 84]);
+  assert.equal(fix.kind, 'stale');
+});
+
+test('marker refresh heartbeat is not restricted to cleaning or returning states', () => {
+  assert.match(SOURCE, /this\._posTick = setInterval\(\(\) => \{\n\s*if \(this\._map\) this\._updateLivePosition\(\);\n\s*\}, 500\);/);
+});
+
+test('invalid marker coordinates are rejected instead of clamped to the map edge', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  const robotg = { innerHTML: 'old' };
+  card.shadowRoot = { getElementById: (id) => id === 'robotg' ? robotg : null };
+  card._map = { crop: { x: 0, y: 0, w: 100, h: 100 } };
+  card._dispPos = [150, 150];
+  card._posKind = 'stale';
+  card._cssScale = () => 1;
+
+  card._updateMarker();
+
+  assert.equal(robotg.innerHTML, '');
 });
 
 test('Control tab no longer renders spin controls', () => {
