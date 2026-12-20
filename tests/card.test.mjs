@@ -840,7 +840,7 @@ test('idle fallback uses the persisted robot position when vacuum_position is un
   };
   card._ents = {};
   const fix = card._resolveRobot();
-  assert.deepEqual(fix?.p, [50, 60]);
+  assert.deepEqual(Array.from(fix?.p || []), [50, 60]);
   assert.equal(fix?.kind, 'stale');
 });
 
