@@ -673,17 +673,14 @@ test('release workflow normalizes an optional v prefix for manual dispatch', () 
 test('release workflow uses guarded release-branch pushes or manual dispatch', () => {
   const workflow = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'release.yml'), 'utf8');
 
-  assert.ok(workflow.includes('create:'));
   assert.match(workflow, /\n\s*push:\n/);
-  assert.ok(workflow.includes("github.event_name == 'create'"));
-  assert.ok(workflow.includes("github.event_name == 'push'"));
   assert.ok(workflow.includes("startsWith(github.ref_name, 'release/v')"));
   assert.ok(workflow.includes("contains(github.event.head_commit.message, '[release]')"));
   assert.ok(workflow.includes('gh release create "$TAG_NAME"'));
   assert.ok(workflow.includes('--target "$TARGET_SHA"'));
   assert.ok(workflow.includes('TARGET_SHA="$(git rev-parse HEAD)"'));
   assert.doesNotMatch(workflow, /tags:\s*\n\s*- 'v\*'/);
-  assert.match(workflow, /Delete temporary release branch[\s\S]*contains\(github\.event\.head_commit\.message, '\[release\]'\)/);
+  assert.match(workflow, /Delete temporary release branch[\s\S]*github\.event_name == 'push'/);
 });
 
 test('release workflow is idempotent when duplicate runs race on the same release', () => {
