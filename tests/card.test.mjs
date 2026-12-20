@@ -445,7 +445,7 @@ test('Dock action is visible and disabled until manual control is active', () =>
   const inactive = card._htmlManual();
   assert.match(inactive, /data-a="manual_dock"/);
   assert.match(inactive, /data-a="manual_dock" disabled/);
-  assert.match(inactive, /mdi:broom/);
+  assert.match(inactive, /mdi:home-import-outline/);
 
   card._remoteActive = true;
   const active = card._htmlManual();
@@ -474,18 +474,26 @@ test('hidden page always terminates manual control', () => {
   assert.equal(card._remoteActive, false);
 });
 
-test('Dock action exits manual control and sends the vacuum to the dock', () => {
+test('Dock action matches Clean behavior and changes to Stop after activation', () => {
   const { Card } = loadCardClass();
   const card = new Card();
-  card._ui = { tab: 'manual' };
+  card._cfg = { language: 'en' };
+  card._hass = { language: 'en' };
+  card._ui = { tab: 'manual', speed: 'normal' };
   card._remoteActive = true;
+  card._manualDocking = false;
   let exited = 0;
-  let docked = 0;
+  const calls = [];
   let renders = 0;
   card._exitRemote = () => { exited += 1; card._remoteActive = false; };
-  card._vac = (name) => { if (name === 'return_to_base') docked += 1; return Promise.resolve(); };
+  card._vac = (name) => { calls.push(name); return Promise.resolve(); };
   card._f = () => {};
   card._render = () => { renders += 1; };
+
+  const home = card._htmlManual();
+  assert.match(home, /mdi:home-import-outline/);
+  assert.match(home, />Dock<\/button>/);
+  assert.doesNotMatch(home, /class="btn danger"/);
 
   card._onClick({
     target: {
@@ -494,8 +502,23 @@ test('Dock action exits manual control and sends the vacuum to the dock', () => 
   });
 
   assert.equal(exited, 1);
-  assert.equal(docked, 1);
-  assert.equal(renders, 1);
+  assert.deepEqual(calls, ['return_to_base']);
+  assert.equal(card._manualDocking, true);
+
+  const stop = card._htmlManual();
+  assert.match(stop, /class="btn danger"/);
+  assert.match(stop, /mdi:stop/);
+  assert.match(stop, />Stop<\/button>/);
+
+  card._onClick({
+    target: {
+      closest: () => ({ tagName: 'BUTTON', dataset: { a: 'manual_dock' } }),
+    },
+  });
+
+  assert.deepEqual(calls, ['return_to_base', 'stop']);
+  assert.equal(card._manualDocking, false);
+  assert.equal(renders, 2);
 });
 
 test('Care keeps Consumables and reset note but removes Overall wear', () => {
