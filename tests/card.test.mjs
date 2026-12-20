@@ -150,7 +150,7 @@ test('new cleaning session releases manual trail suppression', () => {
   card._syncRasterSession({ attributes: { movement_trail_session: 'session-2' } }, 'rev-2');
   assert.equal(card._manualTrailSuppressed, false);
   assert.equal(card._rasterPathVisible, true);
-}
+});
 
 test('cleaning modes render Rooms, All, Zone and default to All', () => {
   const { Card } = loadCardClass();
