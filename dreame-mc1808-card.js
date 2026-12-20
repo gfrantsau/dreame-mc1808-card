@@ -2,6 +2,9 @@
 Dreame MC1808 Card v3.1.56 — Lovelace card for "Dreame MC1808 Card"
 https://github.com/gfrantsau/dreame-mc1808-card
 
+v3.1.68
+• Treats Idle as a stale-position state even when the charging sensor still reports Charging, so the persisted last robot position remains visible after a page reload.
+
 v3.1.67
 • Reuses the integration-persisted robot position when an idle/charging state enters the docked fallback path, so the marker survives a card/page reload.
 
@@ -193,7 +196,7 @@ v3.1.27
 • Keeps stale raster PATH hidden once shared trail mode has started.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.67';
+const CARD_VERSION = '3.1.68';
 
 const HDR_H = 114;
 const TABS_H = 42;
@@ -813,8 +816,7 @@ class DreameMc1808Card extends HTMLElement {
   get _vs() { return this._vid ? this._hass.states[this._vid] : undefined; }
   get _state() { const s = this._vs?.state; return s in STATE_COLOR ? s : 'unknown'; }
   get _docked() {
-    const st = this._state;
-    return st === 'docked' || ((st === 'idle' || st === 'unknown') && this._v('charging') === 'Charging');
+    return this._state === 'docked';
   }
 
   async _call(domain, service, data, target) {
