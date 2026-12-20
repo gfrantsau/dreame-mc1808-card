@@ -16,6 +16,7 @@ v3.1.70
 v3.1.73
 • Replaced SVG CSS drop-shadow consumable glow with a native SVG Gaussian blur for reliable iPhone/Safari rendering.
 • Reduced consumable percentage text to 13px and tightened line metrics so 100% stays comfortably inside the ring.
+• Release v3.1.73 [release]
 v3.1.69
 • Restores integration-persisted robot coordinates through the map's canonical calibration transform before trying the adaptive fitted transform, preventing reloads from losing the stale marker when self-calibration differs.
 
