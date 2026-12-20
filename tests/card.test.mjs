@@ -68,8 +68,8 @@ test('consumable glow uses native SVG blur and compact percentage typography', (
   assert.doesNotMatch(SOURCE, /filter:drop-shadow\(0 0 4px/);
 });
 
-test('version is patch release 3.1.80', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.80';/);
+test('version is patch release 3.1.81', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.81';/);
 });
 
 
@@ -336,6 +336,8 @@ test('Water tank status is exposed in Settings', () => {
 
   assert.match(html, /Water tank/);
   assert.match(html, /Attached/);
+  assert.match(html, /water-tank-state/);
+  assert.doesNotMatch(html, />—<|style="font-size:12px;font-weight:700;color:/);
 });
 
 test('Water controls are disabled when the tank is removed', () => {
@@ -372,6 +374,22 @@ test('Water controls are enabled when the tank is attached', () => {
   const html = card._htmlWater();
 
   assert.equal((html.match(/disabled/g) || []).length, 0);
+});
+
+test('Water tank settings use Removed without a placeholder dash', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._cfg = { language: 'en' };
+  card._hass = { language: 'en', states: {} };
+  card._ents = { water_box: 'sensor.water_box' };
+  card._s = () => ({ state: '0' });
+  card._v = () => '0';
+  const html = card._htmlSettings();
+
+  assert.match(html, /Water tank/);
+  assert.match(html, /Removed/);
+  assert.doesNotMatch(html, />—</);
+  assert.doesNotMatch(html, /water-off-outline/);
 });
 
 test('settings expose refresh map but no regeneration action', () => {

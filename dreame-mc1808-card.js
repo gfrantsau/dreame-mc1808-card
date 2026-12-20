@@ -2,6 +2,10 @@
 Dreame MC1808 Card v3.1.74 — Lovelace card for "Dreame MC1808 Card"
 https://github.com/gfrantsau/dreame-mc1808-card
 
+v3.1.81
+• Refined the Water tank Settings block to match the compact Settings card layout.
+• The block now shows only Water tank and the current Attached / Removed state, with no placeholder dashes or duplicated status.
+
 v3.1.80
 • Added a Water tank status block to Settings with Attached / Removed state.
 • Water level controls on the Clean tab are disabled when the water tank is removed.
@@ -237,7 +241,7 @@ v3.1.27
 • Keeps stale raster PATH hidden once shared trail mode has started.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.80';
+const CARD_VERSION = '3.1.81';
 
 const HDR_H = 114;
 const TABS_H = 42;
@@ -1231,15 +1235,18 @@ class DreameMc1808Card extends HTMLElement {
         `<div class="slidebox"><input type="range" min="0" max="100" step="5" value="${vol ?? 0}" data-a="volume"><b id="volv">${vol === null ? '—' : Math.round(vol) + '%'}</b></div>`);
     }
     const waterTank = this._waterTankAttached();
-    const waterTankLabel = waterTank === true ? this.t('water_attached') : waterTank === false ? this.t('water_removed') : '—';
-    const waterTankIcon = waterTank === true ? 'mdi:water-check-outline' : waterTank === false ? 'mdi:water-off-outline' : 'mdi:water-outline';
-    const waterTankColor = waterTank === true ? 'var(--ok)' : waterTank === false ? 'var(--ink2)' : 'var(--ink2)';
-    const waterTankCard = card(
-      waterTankIcon,
-      this.t('water_tank'),
-      waterTankLabel,
-      `<span style="font-size:12px;font-weight:700;color:${waterTankColor}">${esc(waterTankLabel)}</span>`
-    );
+    const waterTankLabel = waterTank === true ? this.t('water_attached') : this.t('water_removed');
+    const waterTankIcon = waterTank === true ? 'mdi:water-check-outline' : 'mdi:water-off-outline';
+    const waterTankColor = waterTank === true ? 'var(--ok)' : 'var(--bad)';
+    const waterTankCard = `<div class="card water-tank-card">
+      <div class="li">
+        <div class="ico"><ha-icon icon="${waterTankIcon}"></ha-icon></div>
+        <div class="txt">
+          <b>${esc(this.t('water_tank'))}</b>
+          <small class="water-tank-state" style="color:${waterTankColor}">${esc(waterTankLabel)}</small>
+        </div>
+      </div>
+    </div>`;
     let mapCard = '';
     if (sm) {
       mapCard = card('mdi:content-save-cog-outline', this.t('save_map'), this.t('save_map_hint'),
