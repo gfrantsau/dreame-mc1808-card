@@ -54,8 +54,8 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.66', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.66';/);
+test('version is patch release 3.1.67', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.67';/);
 });
 
 test('cleaning modes render Rooms, All, Zone and default to All', () => {
@@ -800,6 +800,36 @@ test('robot marker pulse is always rendered', () => {
   card._updateMarker();
   assert.match(robotg.innerHTML, /<animate attributeName="r"/);
   assert.match(robotg.innerHTML, /repeatCount="indefinite"/);
+});
+
+test('integration-persisted robot position survives the docked fallback path used after reload', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._vid = 'vacuum.test';
+  card._ents = { image: 'image.test' };
+  card._hass = {
+    states: {
+      'vacuum.test': {
+        state: 'idle',
+        attributes: {},
+      },
+      'image.test': {
+        attributes: {
+          last_robot_position: { x: 123, y: 156 },
+        },
+      },
+    },
+  };
+  card._map = {
+    tf: { fwd: (x, y) => [x, y] },
+    floorBox: [0, 0, 200, 200],
+    crop: { x: 0, y: 0, w: 200, h: 200 },
+    sprites: [],
+  };
+  card._docked = true;
+  const fix = card._resolveRobot();
+  assert.deepEqual(Array.from(fix?.p || []), [123, 156]);
+  assert.equal(fix?.kind, 'stale');
 });
 
 test('robot position is read from the integration for idle fallback', () => {
