@@ -5,7 +5,7 @@ https://github.com/gfrantsau/dreame-mc1808-card
 v3.1.58
 • Dock now uses the same broom icon as the Clean tab.
 
-v3.1.62
+v3.1.63
 • Consumable rings now use a smooth green-to-amber-to-red color scale based on remaining life, with UX warning boundaries at 60% and 30%.
 • Added a subtle glow to active consumable rings.
 • Remaining-time hints now use the order "200 h left".
@@ -180,7 +180,7 @@ v3.1.27
 • Keeps stale raster PATH hidden once shared trail mode has started.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.62';
+const CARD_VERSION = '3.1.63';
 
 const HDR_H = 114;
 const TABS_H = 42;
