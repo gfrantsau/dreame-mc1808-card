@@ -974,6 +974,23 @@ test('robot marker remains available from the last map pixel when all position t
   assert.equal(fix.kind, 'stale');
 });
 
+test('marker heartbeat can restore a persisted pixel position without a current transform', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  const robotg = { innerHTML: '' };
+  card.shadowRoot = { getElementById: (id) => id === 'robotg' ? robotg : null };
+  card._map = { tf: null, crop: { x: 0, y: 0, w: 200, h: 200 } };
+  card._lastRobotPx = [72, 84];
+  card._posTarget = null;
+
+  card._updateLivePosition();
+
+  assert.deepEqual(Array.from(card._posTarget || []), [72, 84]);
+  assert.deepEqual(Array.from(card._dispPos || []), [72, 84]);
+  assert.equal(card._posKind, 'stale');
+  assert.match(robotg.innerHTML, /translate\\(72\\.00 84\\.00\\)/);
+});
+
 test('marker refresh heartbeat is not restricted to cleaning or returning states', () => {
   assert.match(SOURCE, /this\._posTick = setInterval\(\(\) => \{\n\s*if \(this\._map\) this\._updateLivePosition\(\);\n\s*\}, 500\);/);
 });
