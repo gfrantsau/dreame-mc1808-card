@@ -54,8 +54,8 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.57', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.57';/);
+test('version is patch release 3.1.58', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.58';/);
 });
 
 test('cleaning modes render Rooms, All, Zone and default to All', () => {
@@ -445,7 +445,7 @@ test('Dock action is visible and disabled until manual control is active', () =>
   const inactive = card._htmlManual();
   assert.match(inactive, /data-a="manual_dock"/);
   assert.match(inactive, /data-a="manual_dock" disabled/);
-  assert.match(inactive, /mdi:home/);
+  assert.match(inactive, /mdi:broom/);
 
   card._remoteActive = true;
   const active = card._htmlManual();
