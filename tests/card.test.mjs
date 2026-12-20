@@ -54,8 +54,8 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.68', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.68';/);
+test('version is patch release 3.1.69', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.69';/);
 });
 
 test('cleaning modes render Rooms, All, Zone and default to All', () => {
@@ -829,6 +829,29 @@ test('integration-persisted robot position survives the docked fallback path use
   Object.defineProperty(card, '_docked', { configurable: true, get: () => true });
   const fix = card._resolveRobot();
   assert.deepEqual(Array.from(fix?.p || []), [123, 156]);
+  assert.equal(fix?.kind, 'stale');
+});
+
+test('persisted robot position prefers the canonical map calibration transform after reload', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._vid = 'vacuum.test';
+  card._ents = { image: 'image.test' };
+  card._hass = {
+    states: {
+      'vacuum.test': { state: 'idle', attributes: {} },
+      'image.test': { attributes: { last_robot_position: { x: 40, y: 50 } } },
+    },
+  };
+  card._map = {
+    tfCal: { fwd: (x, y) => [x + 20, y + 30] },
+    tf: { fwd: () => [999, 999] },
+    floorBox: [0, 0, 200, 200],
+    crop: { x: 0, y: 0, w: 200, h: 200 },
+    sprites: [],
+  };
+  const fix = card._resolveRobot();
+  assert.deepEqual(Array.from(fix?.p || []), [60, 80]);
   assert.equal(fix?.kind, 'stale');
 });
 
