@@ -2,6 +2,9 @@
 Dreame MC1808 Card v3.1.56 — Lovelace card for "Dreame MC1808 Card"
 https://github.com/gfrantsau/dreame-mc1808-card
 
+v3.1.69
+• Restores integration-persisted robot coordinates through the map's canonical calibration transform before trying the adaptive fitted transform, preventing reloads from losing the stale marker when self-calibration differs.
+
 v3.1.68
 • Treats Idle as a stale-position state even when the charging sensor still reports Charging, so the persisted last robot position remains visible after a page reload.
 
@@ -196,7 +199,7 @@ v3.1.27
 • Keeps stale raster PATH hidden once shared trail mode has started.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.68';
+const CARD_VERSION = '3.1.69';
 
 const HDR_H = 114;
 const TABS_H = 42;
@@ -1553,10 +1556,19 @@ class DreameMc1808Card extends HTMLElement {
       if (this._inPlan(u, v)) return { p: [u, v], kind: 'live', vac: [...vp] };
     }
     const persisted = this._lastIntegrationPosVac();
-    const fallback = persisted || this._lastRobotVac;
-    if (fallback) {
-      this._lastRobotVac = [...fallback];
-      const [u, v] = m.tf.fwd(fallback[0], fallback[1]);
+    if (persisted) {
+      this._lastRobotVac = [...persisted];
+      const transforms = [];
+      if (m.tfCal) transforms.push(m.tfCal);
+      if (m.tf && m.tf !== m.tfCal) transforms.push(m.tf);
+      for (const transform of transforms) {
+        const [u, v] = transform.fwd(persisted[0], persisted[1]);
+        if (this._inPlan(u, v)) return { p: [u, v], kind: 'stale' };
+        if (this._inCrop(u, v)) return { p: [u, v], kind: 'stale' };
+      }
+    }
+    if (this._lastRobotVac && (!persisted || this._lastRobotVac[0] !== persisted[0] || this._lastRobotVac[1] !== persisted[1])) {
+      const [u, v] = m.tf.fwd(this._lastRobotVac[0], this._lastRobotVac[1]);
       if (this._inPlan(u, v)) return { p: [u, v], kind: 'stale' };
       if (this._inCrop(u, v)) return { p: [u, v], kind: 'stale' };
     }
