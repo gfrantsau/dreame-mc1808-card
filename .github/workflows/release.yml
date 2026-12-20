@@ -1,7 +1,6 @@
 name: Release
 
 on:
-  create:
   push:
     branches:
       - 'release/v*'
@@ -20,16 +19,16 @@ jobs:
     name: Create GitHub Release
     if: >-
       ${{ github.event_name == 'workflow_dispatch' ||
-          ((github.event_name == 'create' || github.event_name == 'push') &&
+          (github.event_name == 'push' &&
            startsWith(github.ref_name, 'release/v') &&
-           (github.event_name == 'create' || contains(github.event.head_commit.message, '[release]'))) }}
+           contains(github.event.head_commit.message, '[release]')) }}
     runs-on: ubuntu-latest
 
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event_name == 'workflow_dispatch' && github.ref || github.event.ref }}
+          ref: ${{ github.ref }}
           fetch-depth: 1
 
       - name: Resolve release version
@@ -48,9 +47,6 @@ jobs:
             tag="v$version"
           else
             release_ref="$REF_NAME"
-            if [ "$EVENT_NAME" = "create" ]; then
-              release_ref="$CREATED_REF"
-            fi
             tag="${release_ref#release/}"
             version="${tag#v}"
           fi
@@ -113,9 +109,9 @@ jobs:
 
       - name: Delete temporary release branch
         if: >-
-          ${{ (github.event_name == 'create' || github.event_name == 'push') &&
+          ${{ github.event_name == 'push' &&
               startsWith(github.ref_name, 'release/v') &&
-              (github.event_name == 'create' || contains(github.event.head_commit.message, '[release]')) }}
+              contains(github.event.head_commit.message, '[release]') }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           BRANCH_NAME: ${{ github.ref_name }}
