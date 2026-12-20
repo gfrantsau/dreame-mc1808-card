@@ -434,7 +434,7 @@ test('Zone Clear action actually clears the selected zone', () => {
   assert.equal(renders, 1);
 });
 
-test('Dock action is visible and disabled until manual control is active', () => {
+test('Dock action is always enabled regardless of manual control state', () => {
   const { Card } = loadCardClass();
   const card = new Card();
   card._cfg = { language: 'en' };
@@ -444,13 +444,14 @@ test('Dock action is visible and disabled until manual control is active', () =>
   card._remoteActive = false;
   const inactive = card._htmlManual();
   assert.match(inactive, /data-a="home"/);
-  assert.doesNotMatch(inactive, /data-a="home"/);
   assert.match(inactive, /mdi:home-import-outline/);
+  assert.doesNotMatch(inactive, /disabled/);
 
   card._remoteActive = true;
   const active = card._htmlManual();
   assert.match(active, /data-a="home"/);
-  assert.doesNotMatch(active, /data-a="home"/);
+  assert.match(active, /mdi:home-import-outline/);
+  assert.doesNotMatch(active, /disabled/);
 });
 
 test('hidden page always terminates manual control', () => {
