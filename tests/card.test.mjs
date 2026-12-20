@@ -54,8 +54,8 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.67', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.67';/);
+test('version is patch release 3.1.68', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.68';/);
 });
 
 test('cleaning modes render Rooms, All, Zone and default to All', () => {
@@ -827,6 +827,30 @@ test('integration-persisted robot position survives the docked fallback path use
     sprites: [],
   };
   Object.defineProperty(card, '_docked', { configurable: true, get: () => true });
+  const fix = card._resolveRobot();
+  assert.deepEqual(Array.from(fix?.p || []), [123, 156]);
+  assert.equal(fix?.kind, 'stale');
+});
+
+test('Idle remains a stale-position state while the charging sensor reports Charging', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._vid = 'vacuum.test';
+  card._ents = { image: 'image.test', charging: 'sensor.charging' };
+  card._hass = {
+    states: {
+      'vacuum.test': { state: 'idle', attributes: {} },
+      'sensor.charging': { state: 'Charging', attributes: {} },
+      'image.test': { attributes: { last_robot_position: { x: 123, y: 156 } } },
+    },
+  };
+  card._map = {
+    tf: { fwd: (x, y) => [x, y] },
+    floorBox: [0, 0, 200, 200],
+    crop: { x: 0, y: 0, w: 200, h: 200 },
+    sprites: [],
+  };
+  assert.equal(card._docked, false);
   const fix = card._resolveRobot();
   assert.deepEqual(Array.from(fix?.p || []), [123, 156]);
   assert.equal(fix?.kind, 'stale');
