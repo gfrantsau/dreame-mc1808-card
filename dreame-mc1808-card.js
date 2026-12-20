@@ -11,6 +11,7 @@ v3.1.70
 • Full automated test suite passes on Node.js 24.
 • Restored the canvas helper methods removed during the robot-position refactor; map composition now has explicit regression coverage.
 • Uses the integration-owned persistent map-space robot coordinate as the primary Idle/reload fallback, avoiding a client-side transform refit.
+• Release v3.1.72 [release]
 v3.1.69
 • Restores integration-persisted robot coordinates through the map's canonical calibration transform before trying the adaptive fitted transform, preventing reloads from losing the stale marker when self-calibration differs.
 
