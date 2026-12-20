@@ -2,6 +2,10 @@
 Dreame MC1808 Card v3.1.74 — Lovelace card for "Dreame MC1808 Card"
 https://github.com/gfrantsau/dreame-mc1808-card
 
+v3.1.75
+• Restored the previous Exit manual mode icon (`mdi:exit-to-app`) for the active Control mode exit action.
+• Stabilized map geometry while the vacuum is Returning: transient map-frame crop changes no longer move the map viewport during the return-to-dock sequence.
+
 v3.1.70
 • Reworked robot-position resolution around three explicit layers: current vacuum coordinates, integration-persisted coordinates, and the last valid map-pixel position.
 • Map reloads no longer animate between incompatible transforms or discard the marker when the new frame temporarily lacks a usable position transform.
@@ -214,7 +218,7 @@ v3.1.27
 • Keeps stale raster PATH hidden once shared trail mode has started.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.74';
+const CARD_VERSION = '3.1.75';
 
 const HDR_H = 114;
 const TABS_H = 42;
@@ -1218,7 +1222,7 @@ class DreameMc1808Card extends HTMLElement {
       ? `<div class="card note" style="color:var(--acc);font-weight:650;text-align:center">${this.t('manual_hint_active')}</div>`
       : `<div class="card note" style="text-align:center">${this.t('manual_hint_idle')}</div>`;
     const dockControl = this._remoteActive
-      ? `<button class="btn" data-a="exit_control"><ha-icon icon="mdi:exit-run"></ha-icon>${esc(this.t('exit_control'))}</button>`
+      ? `<button class="btn" data-a="exit_control"><ha-icon icon="mdi:exit-to-app"></ha-icon>${esc(this.t('exit_control'))}</button>`
       : this._htmlDockButton(this._state, this.t('dock'));
     return `${note}
       <div class="block"><div class="sect">${this.t('speed')}</div><div style="height:40px"><div class="seg">${spd}</div></div></div>
@@ -1301,6 +1305,13 @@ class DreameMc1808Card extends HTMLElement {
     this._refreshMapFoot();
   }
 
+  _shouldHoldReturningMapGeometry(previousMap, w, h) {
+    return this._state === 'returning'
+      && !!previousMap?.crop
+      && previousMap.w === w
+      && previousMap.h === h;
+  }
+
   _loadMap(img) {
     const rawUrl = this._hass.hassUrl ? this._hass.hassUrl(img.attributes.entity_picture) : img.attributes.entity_picture;
     const revision = img.attributes.map_fetched_at || img.last_updated || Date.now();
@@ -1322,13 +1333,18 @@ class DreameMc1808Card extends HTMLElement {
       this._map.tf = this._map.tfCal;
       this._detectRooms();
       this._analyze();
+      const holdReturningGeometry = this._shouldHoldReturningMapGeometry(previousMap, w, h);
       const stableGeometry = !!previousMap?.crop && !!this._map.crop
         && previousMap.w === w && previousMap.h === h
         && Math.abs(previousMap.crop.x - this._map.crop.x) <= 2
         && Math.abs(previousMap.crop.y - this._map.crop.y) <= 2
         && Math.abs(previousMap.crop.w - this._map.crop.w) <= 2
         && Math.abs(previousMap.crop.h - this._map.crop.h) <= 2;
-      if (stableGeometry && previousMap?.tf) {
+      if (holdReturningGeometry) {
+        this._map.crop = { ...previousMap.crop };
+        this._map.floorBox = previousMap.floorBox ? [...previousMap.floorBox] : null;
+        if (previousMap.tf) this._map.tf = previousMap.tf;
+      } else if (stableGeometry && previousMap?.tf) {
         this._map.tf = previousMap.tf;
       } else {
         this._chooseTransform();

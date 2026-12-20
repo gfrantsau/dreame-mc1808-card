@@ -68,8 +68,30 @@ test('consumable glow uses native SVG blur and compact percentage typography', (
   assert.doesNotMatch(SOURCE, /filter:drop-shadow\(0 0 4px/);
 });
 
-test('version is patch release 3.1.74', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.74';/);
+test('version is patch release 3.1.75', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.75';/);
+});
+
+
+test('active Control exit action uses the legacy Exit manual mode icon', () => {
+  assert.match(SOURCE, /data-a="exit_control"><ha-icon icon="mdi:exit-to-app"><\/ha-icon>/);
+});
+
+
+test('Returning keeps the existing map geometry even when a new frame crop jitters', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._map = {
+    w: 640,
+    h: 360,
+    crop: { x: 40, y: 30, w: 560, h: 300 },
+  };
+  card._hass = { language: 'en', states: {} };
+  card._vid = 'vacuum.test';
+
+  Object.defineProperty(card, '_state', { configurable: true, get: () => 'returning' });
+  assert.equal(card._shouldHoldReturningMapGeometry(card._map, 640, 360), true);
+  assert.equal(card._shouldHoldReturningMapGeometry(card._map, 800, 450), false);
 });
 
 test('cleaning modes render Rooms, All, Zone and default to All', () => {
