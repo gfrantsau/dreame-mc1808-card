@@ -9,6 +9,7 @@ v3.1.70
 • The robot marker is revalidated and repaired continuously while the map is present.
 • Removed corner clamping for the marker; invalid coordinates are rejected instead of being silently moved to the map edge.
 • Full automated test suite passes on Node.js 24.
+• Restored the canvas helper methods removed during the robot-position refactor; map composition now has explicit regression coverage.
 v3.1.69
 • Restores integration-persisted robot coordinates through the map's canonical calibration transform before trying the adaptive fitted transform, preventing reloads from losing the stale marker when self-calibration differs.
 
@@ -206,7 +207,7 @@ v3.1.27
 • Keeps stale raster PATH hidden once shared trail mode has started.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.70';
+const CARD_VERSION = '3.1.71';
 
 const HDR_H = 114;
 const TABS_H = 42;
@@ -1799,6 +1800,26 @@ class DreameMc1808Card extends HTMLElement {
     this._refreshMapFoot();
   }
 
+  _maskCanvas(mask, w, h, colorFn) {
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const cx = c.getContext('2d');
+    const id = cx.createImageData(w, h), d = id.data;
+    for (let i = 0; i < w * h; i++) {
+      if (!mask[i]) continue;
+      const col = colorFn ? colorFn(i) : [255, 255, 255];
+      const p = i * 4;
+      d[p] = col[0]; d[p + 1] = col[1]; d[p + 2] = col[2]; d[p + 3] = 255;
+    }
+    cx.putImageData(id, 0, 0);
+    return c;
+  }
+  _upscaleCrop(canvas, crop, W, H) {
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const cx = c.getContext('2d', { willReadFrequently: true });
+    cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = 'high';
+    cx.drawImage(canvas, crop.x, crop.y, crop.w, crop.h, 0, 0, W, H);
+    return cx.getImageData(0, 0, W, H).data;
+  }
   _scheduleCompose() {
     if (this._composeRaf) return;
     this._composeRaf = requestAnimationFrame(() => { this._composeRaf = null; this._compose(); });
