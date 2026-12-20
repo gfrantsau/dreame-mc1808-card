@@ -5,6 +5,9 @@ https://github.com/gfrantsau/dreame-mc1808-card
 v3.1.58
 • Dock now uses the same broom icon as the Clean tab.
 
+v3.1.64
+• Prevented consumable ring glow from being clipped at the SVG viewport edges.
+
 v3.1.63
 • Consumable rings now use a smooth green-to-amber-to-red color scale based on remaining life, with UX warning boundaries at 60% and 30%.
 • Added a subtle glow to active consumable rings.
@@ -180,7 +183,7 @@ v3.1.27
 • Keeps stale raster PATH hidden once shared trail mode has started.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.63';
+const CARD_VERSION = '3.1.64';
 
 const HDR_H = 114;
 const TABS_H = 42;
@@ -573,7 +576,7 @@ ha-icon{--mdc-icon-size:20px;display:inline-flex}
   box-shadow:0 0 0 1px color-mix(in srgb,var(--ink) 6%,transparent) inset}
 .gauge{display:flex;flex-direction:column;align-items:center;gap:7px;text-align:center}
 .ring{position:relative;width:70px;height:70px}
-.ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.ring svg{width:100%;height:100%;transform:rotate(-90deg);overflow:visible}
 .ring .v{position:absolute;inset:0;display:grid;place-items:center;font-weight:700;font-size:16px}
 .gauge .gn{font-size:12.5px;font-weight:600;line-height:1.2}
 .gauge .gl{font-size:11px;color:var(--ink2);margin-top:-3px;min-height:14px}
