@@ -68,8 +68,8 @@ test('consumable glow uses native SVG blur and compact percentage typography', (
   assert.doesNotMatch(SOURCE, /filter:drop-shadow\(0 0 4px/);
 });
 
-test('version is patch release 3.1.77', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.77';/);
+test('version is patch release 3.1.78', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.78';/);
 });
 
 
@@ -106,6 +106,51 @@ test('cleaning-session map growth preserves robot interpolation state', () => {
   assert.match(SOURCE, /previousMap\.session === this\._map\.session/);
   assert.match(SOURCE, /const preservePosition = sameMapSession && !!this\._dispPos && !!previousMap\?\.tf/);
 });
+
+
+test('activating Control suppresses the previous trail and requests a fresh map', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._remoteActive = false;
+  card._rasterPathVisible = true;
+  card._rasterPathSession = 'session-1';
+  card._rasterPathRevision = 'old-revision';
+  card._ui = { tab: 'manual', speed: 'normal' };
+  card._vid = 'vacuum.test';
+  card._ext = () => Promise.resolve();
+  let refreshed = 0;
+  card._refreshMap = () => { refreshed += 1; };
+  card._scheduleCompose = () => {};
+  card._paintOverlay = () => {};
+
+  card._onHoldStart({
+    preventDefault() {},
+    pointerId: 1,
+    target: {
+      closest: () => ({
+        dataset: { hold: 'forward' },
+        classList: { add() {} },
+        setPointerCapture() {},
+      }),
+    },
+  });
+
+  assert.equal(card._remoteActive, true);
+  assert.equal(card._manualTrailSuppressed, true);
+  assert.equal(card._rasterPathVisible, false);
+  assert.equal(refreshed, 1);
+});
+
+test('new cleaning session releases manual trail suppression', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._manualTrailSuppressed = true;
+  card._rasterPathSession = 'session-1';
+  card._rasterPathRevision = 'rev-1';
+  card._syncRasterSession({ attributes: { movement_trail_session: 'session-2' } }, 'rev-2');
+  assert.equal(card._manualTrailSuppressed, false);
+  assert.equal(card._rasterPathVisible, true);
+}
 
 test('cleaning modes render Rooms, All, Zone and default to All', () => {
   const { Card } = loadCardClass();

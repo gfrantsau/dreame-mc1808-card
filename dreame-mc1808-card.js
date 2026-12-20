@@ -2,6 +2,10 @@
 Dreame MC1808 Card v3.1.74 — Lovelace card for "Dreame MC1808 Card"
 https://github.com/gfrantsau/dreame-mc1808-card
 
+v3.1.78
+• Entering Control mode now requests a fresh map and suppresses the previous cleaning trail immediately.
+• The previous trail stays hidden during manual control and becomes available again automatically when a new cleaning session starts.
+
 v3.1.77
 • Keeps the robot marker interpolation continuous when the cleaning map expands or its crop changes between frames.
 • Position animation is now preserved across frames belonging to the same movement session instead of being reset by normal map growth.
@@ -225,7 +229,7 @@ v3.1.27
 • Keeps stale raster PATH hidden once shared trail mode has started.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.77';
+const CARD_VERSION = '3.1.78';
 
 const HDR_H = 114;
 const TABS_H = 42;
@@ -692,7 +696,7 @@ class DreameMc1808Card extends HTMLElement {
     this._pageHideHandler = () => this._deactivateManualControl();
     this._lastRefs = null;
     this._dispPos = null; this._posTarget = null; this._posAnim = null; this._posKind = 'none'; this._lastRobotPx = null;
-    this._rasterPathSession = null; this._rasterPathVisible = true; this._rasterPathHideRevision = null; this._rasterPathRevision = null; this._mapGesture = null;
+    this._rasterPathSession = null; this._rasterPathVisible = true; this._rasterPathHideRevision = null; this._rasterPathRevision = null; this._manualTrailSuppressed = false; this._mapGesture = null;
     this._lastRobotVac = null;
     this._lastChargerVac = null;
     this._ro = null; this._composeRaf = null; this._posTick = null;
@@ -713,7 +717,7 @@ class DreameMc1808Card extends HTMLElement {
     this._ui.mapToolsOpen = false;
     this._ui.mapZoom = 1;
     this._resolvedAt = 0; this._cache = {}; this._lastRefs = null; this._built = false;
-    this._rasterPathSession = null; this._rasterPathVisible = true; this._rasterPathHideRevision = null; this._lastRobotVac = null; this._lastChargerVac = null; this._lastRobotPx = null; this._dispPos = null; this._posTarget = null;
+    this._rasterPathSession = null; this._rasterPathVisible = true; this._rasterPathHideRevision = null; this._manualTrailSuppressed = false; this._lastRobotVac = null; this._lastChargerVac = null; this._lastRobotPx = null; this._dispPos = null; this._posTarget = null;
     this._stopHold(false);
     this._exitRemote();
     this._remoteActive = false;
@@ -1272,13 +1276,17 @@ class DreameMc1808Card extends HTMLElement {
 
     if (session !== this._rasterPathSession) {
       this._rasterPathSession = session;
+      this._manualTrailSuppressed = false;
       this._rasterPathVisible = freshMapFrame;
       this._rasterPathHideRevision = freshMapFrame ? null : revision;
       this._rasterPathRevision = revision;
       return;
     }
 
-    if (!this._rasterPathVisible && revision !== this._rasterPathHideRevision) {
+    if (this._manualTrailSuppressed) {
+      this._rasterPathVisible = false;
+      this._rasterPathHideRevision = revision;
+    } else if (!this._rasterPathVisible && revision !== this._rasterPathHideRevision) {
       this._rasterPathVisible = true;
       this._rasterPathHideRevision = null;
     }
@@ -2373,7 +2381,15 @@ class DreameMc1808Card extends HTMLElement {
     el.setPointerCapture?.(e.pointerId);
     el.classList.add('down');
     this._stopHold(false);
-    this._remoteActive = true;
+    if (!this._remoteActive) {
+      this._remoteActive = true;
+      this._manualTrailSuppressed = true;
+      this._rasterPathVisible = false;
+      this._rasterPathHideRevision = this._rasterPathRevision;
+      this._scheduleCompose();
+      this._paintOverlay();
+      this._refreshMap();
+    }
     this._ext('remote_control_start', { angle: cfg.rotation, speed: cfg.velocity }).catch(() => {});
     if (this._ui.tab === 'manual') this._render();
     const send = () => this._ext('remote_control_move', cfg).catch(() => this._stopHold(false));
