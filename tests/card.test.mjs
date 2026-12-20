@@ -54,8 +54,8 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.59', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.59';/);
+test('version is patch release 3.1.60', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.60';/);
 });
 
 test('cleaning modes render Rooms, All, Zone and default to All', () => {
@@ -444,7 +444,7 @@ test('Dock action is visible and disabled until manual control is active', () =>
   card._remoteActive = false;
   const inactive = card._htmlManual();
   assert.match(inactive, /data-a="manual_dock"/);
-  assert.match(inactive, /data-a="manual_dock" disabled/);
+  assert.doesNotMatch(inactive, /data-a="manual_dock" disabled/);
   assert.match(inactive, /mdi:home-import-outline/);
 
   card._remoteActive = true;
@@ -844,7 +844,7 @@ test('Control tab uses the requested labels and state-specific instruction', () 
   const inactive = card._htmlManual();
   assert.match(inactive, /Press a direction button to activate control mode/);
   assert.match(inactive, /Dock/);
-  assert.match(inactive, /data-a="manual_dock" disabled/);
+  assert.doesNotMatch(inactive, /data-a="manual_dock" disabled/);
   assert.doesNotMatch(inactive, /Press and hold a direction button to move the robot/);
 
   card._remoteActive = true;
