@@ -46,6 +46,13 @@ function loadCardClass() {
   return { Card: context.__DreameMc1808Card, context };
 }
 
+test('map composition keeps its canvas helper methods', () => {
+  assert.match(SOURCE, /_maskCanvas\(mask, w, h, colorFn\)/);
+  assert.match(SOURCE, /_upscaleCrop\(canvas, crop, W, H\)/);
+  assert.match(SOURCE, /this\._maskCanvas\(m\.floor, m\.w, m\.h\)/);
+  assert.match(SOURCE, /this\._upscaleCrop\(this\._maskCanvas\(m\.floor/);
+});
+
 test('card JavaScript parses and registers without browser globals', () => {
   const script = new vm.Script(SOURCE, { filename: CARD_PATH });
   assert.ok(script, 'Node should parse the complete card source');
