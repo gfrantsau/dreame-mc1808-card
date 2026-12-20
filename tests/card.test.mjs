@@ -95,8 +95,8 @@ test('Returning keeps the existing map geometry even when a new frame crop jitte
 });
 
 
-test('stable map reloads preserve the current robot interpolation state', () => {
-  assert.match(SOURCE, /const preservePosition = stableGeometry && !!previousMap\?\.tf && !!this\._dispPos/);
+test('map reloads preserve robot interpolation when the movement session is unchanged', () => {
+  assert.match(SOURCE, /const preservePosition = sameMapSession && !!this\._dispPos && !!previousMap\?\.tf/);
   assert.match(SOURCE, /if \(!preservePosition\) \{\n        this\._stopPosAnim\(\);/);
 });
 
