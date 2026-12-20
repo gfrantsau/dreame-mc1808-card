@@ -5,6 +5,9 @@ https://github.com/gfrantsau/dreame-mc1808-card
 v3.1.58
 • Dock now uses the same broom icon as the Clean tab.
 
+v3.1.61
+• Control Dock now uses the exact same state-driven Dock/Stop renderer and actions as the Clean tab; it does not switch to Stop merely because a dock command was previously sent.
+
 v3.1.58
 • Changed the Manual tab Dock button icon to match the Dock button icon used on the Clean tab.
 
@@ -172,7 +175,7 @@ v3.1.27
 • Keeps stale raster PATH hidden once shared trail mode has started.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.60';
+const CARD_VERSION = '3.1.61';
 
 const HDR_H = 114;
 const TABS_H = 42;
@@ -621,7 +624,7 @@ class DreameMc1808Card extends HTMLElement {
     this._ents = {}; this._resolvedAt = 0;
     this._ui = { tab: 'clean', mode: 'all', sel: [], zone: null, roomRep: null, zoneRep: null, armed: null, mapBusy: false, speed: 'normal', mapToolsOpen: false, mapZoom: 1 };
     this._map = null; this._mapKey = null; this._cache = {}; this._built = false;
-    this._toastTimer = null; this._tick = null; this._hold = null; this._remoteActive = false; this._manualDocking = false; this._manualDockTimer = null;
+    this._toastTimer = null; this._tick = null; this._hold = null; this._remoteActive = false;
     this._visibilityHandler = () => this._handlePageVisibility();
     this._pageHideHandler = () => this._deactivateManualControl();
     this._lastRefs = null;
@@ -650,9 +653,6 @@ class DreameMc1808Card extends HTMLElement {
     this._rasterPathSession = null; this._rasterPathVisible = true; this._rasterPathHideRevision = null; this._lastRobotVac = null; this._lastChargerVac = null; this._dispPos = null; this._posTarget = null;
     this._stopHold(false);
     this._exitRemote();
-    this._manualDocking = false;
-    clearTimeout(this._manualDockTimer);
-    this._manualDockTimer = null;
     this._remoteActive = false;
     this.style.setProperty('--map-h', `${clamp(Number(this._cfg.map_height) || DEFAULT_MAP_H, 160, 520)}px`);
     if (this._hass) this._render();
@@ -666,11 +666,6 @@ class DreameMc1808Card extends HTMLElement {
     const ids = [this._vid, ...Object.values(this._ents).filter((v) => typeof v === 'string' && v.includes('.'))];
     const refs = ids.map((i) => hass.states[i]);
     refs.push(hass.language, hass.services);
-    if (this._manualDocking && ['docked', 'idle', 'charging', 'unknown'].includes(this._state)) {
-      this._manualDocking = false;
-      clearTimeout(this._manualDockTimer);
-      this._manualDockTimer = null;
-    }
     const prev = this._lastRefs;
     this._lastRefs = refs;
     if (prev && prev.length === refs.length && refs.every((r, i) => r === prev[i])) return;
@@ -1050,12 +1045,19 @@ class DreameMc1808Card extends HTMLElement {
     if (state === 'paused') return `<button class="btn pri" data-a="resume"><ha-icon icon="mdi:play"></ha-icon>${this.t('resume')}</button>`;
     return `<button class="btn" data-a="locate"><ha-icon icon="mdi:map-marker-radius"></ha-icon>${this.t('locate')}</button>`;
   }
+  _htmlDockButton(state, label = this.t('home')) {
+    const returning = state === 'returning';
+    const action = returning ? 'stop' : 'home';
+    const icon = returning ? 'mdi:stop' : 'mdi:home-import-outline';
+    const cls = returning ? 'danger' : '';
+    return `<button class="btn ${cls}" data-a="${action}"><ha-icon icon="${icon}"></ha-icon>${esc(returning ? this.t('stop') : label)}</button>`;
+  }
   _htmlSub(state) {
     const busy = state === 'cleaning' || state === 'paused' || state === 'returning';
     const b = (a, ic, label, cls = '') => `<button class="btn ${cls}" data-a="${a}"><ha-icon icon="${ic}"></ha-icon>${esc(label)}</button>`;
-    if (!busy) return b('locate', 'mdi:map-marker-radius', this.t('locate')) + b('home', 'mdi:home-import-outline', this.t('home'));
-    if (state === 'returning') return b('locate', 'mdi:map-marker-radius', this.t('locate')) + b('stop', 'mdi:stop', this.t('stop'), 'danger');
-    return b('home', 'mdi:home-import-outline', this.t('home')) + b('stop', 'mdi:stop', this.t('stop'), 'danger');
+    if (!busy) return b('locate', 'mdi:map-marker-radius', this.t('locate')) + this._htmlDockButton(state);
+    if (state === 'returning') return b('locate', 'mdi:map-marker-radius', this.t('locate')) + this._htmlDockButton(state);
+    return this._htmlDockButton(state) + b('stop', 'mdi:stop', this.t('stop'), 'danger');
   }
 
   _htmlCare() {
@@ -1151,7 +1153,7 @@ class DreameMc1808Card extends HTMLElement {
           <span class="c"></span>${b('back', 'mdi:chevron-down', 'back')}<span class="c"></span>
         </div>
       </div>
-      <div class="block"><div style="height:46px"><button class="btn ${(this._manualDocking || this._state === 'returning') ? 'danger' : ''}" data-a="manual_dock"><ha-icon icon="${(this._manualDocking || this._state === 'returning') ? 'mdi:stop' : 'mdi:home-import-outline'}"></ha-icon>${this.t((this._manualDocking || this._state === 'returning') ? 'stop' : 'dock')}</button></div></div>`;
+      <div class="block"><div style="height:46px">${this._htmlDockButton(this._state, this.t('dock'))}</div></div>`;
   }
 
   _ago(iso) {
@@ -2111,25 +2113,9 @@ class DreameMc1808Card extends HTMLElement {
         else { ui.armed = v; clearTimeout(this._armT); this._armT = setTimeout(() => { ui.armed = null; this._render(); }, 3500); }
         this._render();
         break;
-      case 'manual_dock':
-        if (this._manualDocking || this._state === 'returning') {
-          this._manualDocking = false;
-          clearTimeout(this._manualDockTimer);
-          this._manualDockTimer = null;
-          this._f(this._vac('stop'));
-          this._render();
-        } else {
-          this._exitRemote();
-          this._manualDocking = true;
-          clearTimeout(this._manualDockTimer);
-          this._manualDockTimer = setTimeout(() => {
-            this._manualDocking = false;
-            this._manualDockTimer = null;
-            if (this._ui.tab === 'manual') this._render();
-          }, 10000);
-          this._f(this._vac('return_to_base'));
-          this._render();
-        }
+      case 'home':
+        this._exitRemote();
+        this._f(this._vac('return_to_base'));
         break;
       default: break;
     }
