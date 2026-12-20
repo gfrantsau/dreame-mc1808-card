@@ -68,8 +68,8 @@ test('consumable glow uses native SVG blur and compact percentage typography', (
   assert.doesNotMatch(SOURCE, /filter:drop-shadow\(0 0 4px/);
 });
 
-test('version is patch release 3.1.73', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.73';/);
+test('version is patch release 3.1.74', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.74';/);
 });
 
 test('cleaning modes render Rooms, All, Zone and default to All', () => {
@@ -448,24 +448,58 @@ test('Zone Clear action actually clears the selected zone', () => {
   assert.equal(renders, 1);
 });
 
-test('Dock action is always enabled regardless of manual control state', () => {
+test('Control tab uses Exit control mode while manual control is active', () => {
   const { Card } = loadCardClass();
   const card = new Card();
   card._cfg = { language: 'en' };
-  card._hass = { language: 'en' };
+  card._hass = { language: 'en', states: { 'vacuum.test': { state: 'docked', attributes: {} } } };
+  card._vid = 'vacuum.test';
   card._ui = { speed: 'normal' };
-
   card._remoteActive = false;
+
   const inactive = card._htmlManual();
   assert.match(inactive, /data-a="home"/);
-  assert.match(inactive, /mdi:home-import-outline/);
-  assert.doesNotMatch(inactive, /disabled/);
+  assert.match(inactive, /Dock/);
 
   card._remoteActive = true;
   const active = card._htmlManual();
-  assert.match(active, /data-a="home"/);
-  assert.match(active, /mdi:home-import-outline/);
-  assert.doesNotMatch(active, /disabled/);
+  assert.match(active, /data-a="exit_control"/);
+  assert.match(active, /Exit control mode/);
+  assert.match(active, /mdi:exit-run/);
+  assert.doesNotMatch(active, /data-a="home"/);
+});
+
+
+test('Exit control mode action terminates manual control without docking', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._remoteActive = true;
+  let exits = 0;
+  card._deactivateManualControl = () => { exits += 1; card._remoteActive = false; };
+
+  card._onClick({
+    target: {
+      closest: () => ({ tagName: 'BUTTON', dataset: { a: 'exit_control' } }),
+    },
+  });
+
+  assert.equal(exits, 1);
+  assert.equal(card._remoteActive, false);
+});
+
+
+test('Control tab shows Stop after exiting while the robot is returning', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._cfg = { language: 'en' };
+  card._hass = { language: 'en', states: { 'vacuum.test': { state: 'returning', attributes: {} } } };
+  card._vid = 'vacuum.test';
+  card._ui = { speed: 'normal' };
+  card._remoteActive = false;
+
+  const html = card._htmlManual();
+  assert.match(html, /data-a="stop"/);
+  assert.match(html, />Stop<\/button>/);
 });
 
 test('hidden page always terminates manual control', () => {
@@ -1128,7 +1162,8 @@ test('Control tab uses the requested labels and state-specific instruction', () 
   const { Card } = loadCardClass();
   const card = new Card();
   card._cfg = { language: 'en' };
-  card._hass = { language: 'en' };
+  card._hass = { language: 'en', states: { 'vacuum.test': { state: 'docked', attributes: {} } } };
+  card._vid = 'vacuum.test';
   card._ui = { speed: 'normal' };
 
   card._remoteActive = false;
@@ -1141,8 +1176,9 @@ test('Control tab uses the requested labels and state-specific instruction', () 
   card._remoteActive = true;
   const active = card._htmlManual();
   assert.match(active, /Press and hold a direction button to move the robot/);
-  assert.match(active, /Dock/);
-  assert.match(active, /data-a="home"/);
+  assert.match(active, /Exit control mode/);
+  assert.match(active, /data-a="exit_control"/);
+  assert.doesNotMatch(active, /data-a="home"/);
   assert.doesNotMatch(active, /Press a direction button to activate control mode/);
 });
 

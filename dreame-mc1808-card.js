@@ -1,5 +1,5 @@
 /*!
-Dreame MC1808 Card v3.1.56 — Lovelace card for "Dreame MC1808 Card"
+Dreame MC1808 Card v3.1.74 — Lovelace card for "Dreame MC1808 Card"
 https://github.com/gfrantsau/dreame-mc1808-card
 
 v3.1.70
@@ -214,7 +214,7 @@ v3.1.27
 • Keeps stale raster PATH hidden once shared trail mode has started.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.73';
+const CARD_VERSION = '3.1.74';
 
 const HDR_H = 114;
 const TABS_H = 42;
@@ -335,6 +335,7 @@ const I18N = {
     last_updated: 'Последнее обновление', map: 'Карта', rooms_found: 'комнат', map_error: 'Ошибка карты', map_diag: 'Диагностика карты',
     manual_hint_idle: 'Нажмите кнопку направления, чтобы активировать режим управления',
     manual_hint_active: 'Нажмите и удерживайте кнопку направления, чтобы двигать робота',
+    exit_control: 'Выйти из режима управления',
     manual_active: 'Режим управления активен',
     speed: 'Скорость', spd_slow: 'Медленно', spd_normal: 'Обычно', spd_fast: 'Быстро',
     fault: 'Неисправность', warning: 'Предупреждение',
@@ -395,6 +396,7 @@ const I18N = {
     last_updated: 'Last updated', map: 'Map', rooms_found: 'rooms', map_error: 'Map error', map_diag: 'Map diagnostics',
     manual_hint_idle: 'Press a direction button to activate control mode',
     manual_hint_active: 'Press and hold a direction button to move the robot',
+    exit_control: 'Exit control mode',
     manual_active: 'Control mode active',
     speed: 'Speed', spd_slow: 'Slow', spd_normal: 'Normal', spd_fast: 'Fast',
     fault: 'Fault', warning: 'Warning',
@@ -1215,6 +1217,9 @@ class DreameMc1808Card extends HTMLElement {
     const note = this._remoteActive
       ? `<div class="card note" style="color:var(--acc);font-weight:650;text-align:center">${this.t('manual_hint_active')}</div>`
       : `<div class="card note" style="text-align:center">${this.t('manual_hint_idle')}</div>`;
+    const dockControl = this._remoteActive
+      ? `<button class="btn" data-a="exit_control"><ha-icon icon="mdi:exit-run"></ha-icon>${esc(this.t('exit_control'))}</button>`
+      : this._htmlDockButton(this._state, this.t('dock'));
     return `${note}
       <div class="block"><div class="sect">${this.t('speed')}</div><div style="height:40px"><div class="seg">${spd}</div></div></div>
       <div class="block">
@@ -1224,7 +1229,7 @@ class DreameMc1808Card extends HTMLElement {
           <span class="c"></span>${b('back', 'mdi:chevron-down', 'back')}<span class="c"></span>
         </div>
       </div>
-      <div class="block"><div style="height:46px">${this._htmlDockButton(this._state, this.t('dock'))}</div></div>`;
+      <div class="block"><div style="height:46px">${dockControl}</div></div>`;
   }
 
   _ago(iso) {
@@ -2231,6 +2236,7 @@ class DreameMc1808Card extends HTMLElement {
       case 'pause': this._f(this._vac('pause')); break;
       case 'stop': this._f(this._vac('stop')); break;
       case 'home': this._exitRemote(); this._f(this._vac('return_to_base')); break;
+      case 'exit_control': this._deactivateManualControl(); break;
       case 'locate': this._f(this._vac('locate')); this._toast(this.t('started')); break;
       case 'toggle': this._f(this._toggle(v)); break;
       case 'sound': this._f(this._press('b_sound')); break;
