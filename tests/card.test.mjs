@@ -487,7 +487,7 @@ test('Control tab uses Exit control mode while manual control is active', () => 
   const active = card._htmlManual();
   assert.match(active, /data-a="exit_control"/);
   assert.match(active, /Exit control mode/);
-  assert.match(active, /mdi:exit-run/);
+  assert.match(active, /mdi:exit-to-app/);
   assert.doesNotMatch(active, /data-a="home"/);
 });
 
