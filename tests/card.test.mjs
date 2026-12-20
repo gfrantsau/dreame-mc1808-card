@@ -54,8 +54,8 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.61', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.61';/);
+test('version is patch release 3.1.62', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.62';/);
 });
 
 test('cleaning modes render Rooms, All, Zone and default to All', () => {
@@ -550,6 +550,20 @@ test('Care keeps Consumables and reset note but removes Overall wear', () => {
   assert.match(html, /Reset a counter only after/);
   assert.doesNotMatch(html, /Overall wear/);
   assert.ok(html.indexOf('Consumables') < html.indexOf('Reset a counter only after'));
+  assert.match(html, /rgb\(34, 197, 139\)|rgb\(.*\)/);
+  assert.match(html, /filter:drop-shadow\(0 0 4px/);
+  assert.match(html, /10 h left/);
+});
+
+test('Consumable colors follow green, amber and red UX boundaries', () => {
+  const { context } = loadCardClass();
+  const color = context.consumableColor;
+  assert.equal(color(100), 'rgb(34, 197, 139)');
+  assert.equal(color(60), 'rgb(245, 165, 36)');
+  assert.equal(color(30), 'rgb(255, 92, 92)');
+  assert.equal(color(0), 'rgb(255, 92, 92)');
+  assert.ok(color(80).startsWith('rgb('));
+  assert.ok(color(45).startsWith('rgb('));
 });
 
 test('Map diagnostics only exposes Last updated', () => {
