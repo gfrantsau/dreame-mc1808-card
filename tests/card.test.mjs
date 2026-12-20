@@ -61,8 +61,15 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.72', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.72';/);
+test('consumable glow uses native SVG blur and compact percentage typography', () => {
+  assert.match(SOURCE, /<feGaussianBlur stdDeviation="2\.8"/);
+  assert.match(SOURCE, /filterUnits="objectBoundingBox"/);
+  assert.match(SOURCE, /font-size:13px;line-height:1;letter-spacing:-\.15px/);
+  assert.doesNotMatch(SOURCE, /filter:drop-shadow\(0 0 4px/);
+});
+
+test('version is patch release 3.1.73', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.73';/);
 });
 
 test('cleaning modes render Rooms, All, Zone and default to All', () => {
