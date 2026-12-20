@@ -820,15 +820,16 @@ test('Control tab uses the requested labels and state-specific instruction', () 
   card._remoteActive = false;
   const inactive = card._htmlManual();
   assert.match(inactive, /Press a direction button to activate control mode/);
-  assert.match(inactive, /Exit control mode/);
+  assert.match(inactive, /Dock/);
+  assert.match(inactive, /data-a="manual_dock" disabled/);
   assert.doesNotMatch(inactive, /Press and hold a direction button to move the robot/);
 
   card._remoteActive = true;
   const active = card._htmlManual();
   assert.match(active, /Press and hold a direction button to move the robot/);
-  assert.match(active, /Exit control mode/);
+  assert.match(active, /Dock/);
+  assert.doesNotMatch(active, /data-a="manual_dock" disabled/);
   assert.doesNotMatch(active, /Press a direction button to activate control mode/);
-  assert.doesNotMatch(active, /Exit manual mode/);
 });
 
 
