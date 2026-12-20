@@ -54,8 +54,8 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.63', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.63';/);
+test('version is patch release 3.1.64', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.64';/);
 });
 
 test('cleaning modes render Rooms, All, Zone and default to All', () => {
@@ -553,6 +553,10 @@ test('Care keeps Consumables and reset note but removes Overall wear', () => {
   assert.match(html, /rgb\(34, 197, 139\)|rgb\(.*\)/);
   assert.match(html, /filter:drop-shadow\(0 0 4px/);
   assert.match(html, /10 h left/);
+});
+
+test('Consumable ring SVG allows glow beyond its viewport bounds', () => {
+  assert.match(SOURCE, /\.ring svg\{[^}]*overflow:visible/);
 });
 
 test('Consumable rings use green, amber and red states with glow', () => {
