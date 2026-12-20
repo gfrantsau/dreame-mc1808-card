@@ -68,8 +68,8 @@ test('consumable glow uses native SVG blur and compact percentage typography', (
   assert.doesNotMatch(SOURCE, /filter:drop-shadow\(0 0 4px/);
 });
 
-test('version is patch release 3.1.78', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.78';/);
+test('version is patch release 3.1.79', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.79';/);
 });
 
 
@@ -95,25 +95,29 @@ test('Returning keeps the existing map geometry even when a new frame crop jitte
 });
 
 
-test('map reloads preserve robot interpolation when the movement session is unchanged', () => {
-  assert.match(SOURCE, /const preservePosition = sameMapSession && !!this\._dispPos && !!previousMap\?\.tf/);
+test('map reloads preserve robot interpolation when the local raster cycle is unchanged', () => {
+  assert.match(SOURCE, /const preservePosition = sameRasterCycle && !!this\._dispPos && !!previousMap\?\.tf/);
   assert.match(SOURCE, /if \(!preservePosition\) \{\n        this\._stopPosAnim\(\);/);
 });
 
 
 test('cleaning-session map growth preserves robot interpolation state', () => {
-  assert.match(SOURCE, /const sameMapSession = !!previousMap/);
-  assert.match(SOURCE, /previousMap\.session === this\._map\.session/);
-  assert.match(SOURCE, /const preservePosition = sameMapSession && !!this\._dispPos && !!previousMap\?\.tf/);
+  assert.match(SOURCE, /const sameRasterCycle = !!previousMap/);
+  assert.match(SOURCE, /previousMap\.cycle === this\._map\.cycle/);
+  assert.match(SOURCE, /const preservePosition = sameRasterCycle && !!this\._dispPos && !!previousMap\?\.tf/);
 });
 
 
-test('activating Control suppresses the previous trail and requests a fresh map', () => {
+
+
+
+
+test('activating Control suppresses the previous raster path and requests a fresh map', () => {
   const { Card } = loadCardClass();
   const card = new Card();
   card._remoteActive = false;
   card._rasterPathVisible = true;
-  card._rasterPathSession = 'session-1';
+  card._rasterPathCycle = 1;
   card._rasterPathRevision = 'old-revision';
   card._ui = { tab: 'manual', speed: 'normal' };
   card._vid = 'vacuum.test';
@@ -136,19 +140,93 @@ test('activating Control suppresses the previous trail and requests a fresh map'
   });
 
   assert.equal(card._remoteActive, true);
-  assert.equal(card._manualTrailSuppressed, true);
+  assert.equal(card._manualRasterPathSuppressed, true);
   assert.equal(card._rasterPathVisible, false);
   assert.equal(refreshed, 1);
 });
 
-test('new cleaning session releases manual trail suppression', () => {
+test('new cleaning session releases manual raster-path suppression', () => {
   const { Card } = loadCardClass();
   const card = new Card();
-  card._manualTrailSuppressed = true;
-  card._rasterPathSession = 'session-1';
+  card._hass = {
+    states: {
+      'vacuum.test': {
+        state: 'docked',
+        attributes: {},
+      },
+    },
+  };
+  card._vid = 'vacuum.test';
+  card._manualRasterPathSuppressed = true;
+  card._rasterPathCycle = 1;
+  card._rasterPathCycleActive = false;
   card._rasterPathRevision = 'rev-1';
-  card._syncRasterSession({ attributes: { movement_trail_session: 'session-2' } }, 'rev-2');
-  assert.equal(card._manualTrailSuppressed, false);
+  card._rasterPathState = 'docked';
+
+  card._hass.states['vacuum.test'].state = 'cleaning';
+  card._syncRasterPath({ attributes: {} }, 'rev-2');
+
+  assert.equal(card._manualRasterPathSuppressed, false);
+  assert.equal(card._rasterPathVisible, false);
+  assert.equal(card._rasterPathCycle, 2);
+
+  card._syncRasterPath({ attributes: {} }, 'rev-3');
+  assert.equal(card._rasterPathVisible, true);
+});
+
+test('new cleaning state hides the old raster path until a fresh map frame arrives', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._hass = {
+    states: {
+      'vacuum.test': {
+        state: 'docked',
+        attributes: {},
+      },
+    },
+  };
+  card._vid = 'vacuum.test';
+
+  card._syncRasterPath({ attributes: {} }, 'map-1');
+  assert.equal(card._rasterPathVisible, true);
+
+  card._hass.states['vacuum.test'].state = 'cleaning';
+  card._syncRasterPath({ attributes: {} }, 'map-1');
+  assert.equal(card._rasterPathVisible, false);
+
+  card._syncRasterPath({ attributes: {} }, 'map-2');
+  assert.equal(card._rasterPathVisible, true);
+
+  card._hass.states['vacuum.test'].state = 'paused';
+  card._syncRasterPath({ attributes: {} }, 'map-3');
+  assert.equal(card._rasterPathVisible, true);
+
+  card._hass.states['vacuum.test'].state = 'docked';
+  card._syncRasterPath({ attributes: {} }, 'map-4');
+
+  card._hass.states['vacuum.test'].state = 'cleaning';
+  card._syncRasterPath({ attributes: {} }, 'map-4');
+  assert.equal(card._rasterPathVisible, false);
+});
+
+test('raster path remains visible during return to the dock', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._hass = {
+    states: {
+      'vacuum.test': {
+        state: 'cleaning',
+        attributes: {},
+      },
+    },
+  };
+  card._vid = 'vacuum.test';
+
+  card._syncRasterPath({ attributes: {} }, 'map-1');
+  assert.equal(card._rasterPathVisible, true);
+
+  card._hass.states['vacuum.test'].state = 'returning';
+  card._syncRasterPath({ attributes: {} }, 'map-2');
   assert.equal(card._rasterPathVisible, true);
 });
 
@@ -234,53 +312,11 @@ test('Clean header uses compact Area, Time and Battery metrics without stat tile
   assert.match(SOURCE, /\.stat b\{display:block;font-size:18px/);
 });
 
-test('card renders Xiaomi raster-path without a canonical movement trail', () => {
+test('card renders Xiaomi raster-path without an integration-owned canonical trail', () => {
   assert.doesNotMatch(SOURCE, /_trailVac|_trailVisibleCount|_trailPendingTargetIndex|_updateTrailOverlay|_trailTargetIndexForFix|_commitReachedTrailPoint/);
   assert.ok(!SOURCE.includes('<g id="trailg">'));
   assert.match(SOURCE, /const pa = this\._rasterPathVisible \? smoothstep/);
 });
-
-test('new cleaning session hides the old raster path until a fresh map frame arrives', () => {
-  const { Card } = loadCardClass();
-  const card = new Card();
-
-  card._syncRasterSession(
-    { attributes: { movement_trail_session: 'session-1' } },
-    'map-1',
-  );
-  assert.equal(card._rasterPathVisible, true);
-
-  card._syncRasterSession(
-    { attributes: { movement_trail_session: 'session-2' } },
-    'map-1',
-  );
-  assert.equal(card._rasterPathVisible, false);
-
-  card._syncRasterSession(
-    { attributes: { movement_trail_session: 'session-2' } },
-    'map-2',
-  );
-  assert.equal(card._rasterPathVisible, true);
-
-  card._syncRasterSession(
-    { attributes: { movement_trail_session: 'session-3' } },
-    'map-3',
-  );
-  assert.equal(card._rasterPathVisible, true);
-});
-
-test('raster path is not hidden after cleaning finishes', () => {
-  const { Card } = loadCardClass();
-  const card = new Card();
-  card._rasterPathSession = 'session-1';
-  card._rasterPathVisible = true;
-  card._syncRasterSession(
-    { attributes: { movement_trail_session: 'session-1' } },
-    'map-1',
-  );
-  assert.equal(card._rasterPathVisible, true);
-});
-
 
 
 
