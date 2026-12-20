@@ -565,7 +565,7 @@ test('Care keeps Consumables and reset note but removes Overall wear', () => {
   assert.doesNotMatch(html, /Overall wear/);
   assert.ok(html.indexOf('Consumables') < html.indexOf('Reset a counter only after'));
   assert.match(html, /rgb\(34, 197, 139\)|rgb\(.*\)/);
-  assert.match(html, /filter:drop-shadow\(0 0 4px/);
+  assert.match(html, /filter="url\(#consumable-glow-0\)"/);
   assert.match(html, /10 h left/);
 });
 
@@ -591,7 +591,7 @@ test('Consumable rings use green, amber and red states with glow', () => {
   assert.match(html, /stroke="rgb\(34, 197, 139\)"/);
   assert.match(html, /stroke="rgb\(245, 165, 36\)"/);
   assert.match(html, /stroke="rgb\(255, 92, 92\)"/);
-  assert.match(html, /filter:drop-shadow\(0 0 4px rgb\(/);
+  assert.match(html, /filter="url\(#consumable-glow-0\)"/);
   assert.match(html, /300 h left/);
   assert.match(html, /200 h left/);
   assert.match(html, /150 h left/);
