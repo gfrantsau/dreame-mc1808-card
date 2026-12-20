@@ -5,6 +5,9 @@ https://github.com/gfrantsau/dreame-mc1808-card
 v3.1.58
 • Dock now uses the same broom icon as the Clean tab.
 
+v3.1.58
+• Changed the Manual tab Dock button icon to match the Dock button icon used on the Clean tab.
+
 v3.1.57
 • Manual control is terminated when the page is hidden or unloaded, so reopening Home Assistant cannot resume an active remote-control session.
 • Replaced the manual-control Exit action with a Dock action that returns the vacuum to the dock and is enabled only while manual control is active.
@@ -1140,7 +1143,7 @@ class DreameMc1808Card extends HTMLElement {
           <span class="c"></span>${b('back', 'mdi:chevron-down', 'back')}<span class="c"></span>
         </div>
       </div>
-      <div class="block"><div style="height:46px"><button class="btn" data-a="manual_dock" ${this._remoteActive ? '' : 'disabled'}><ha-icon icon="mdi:broom"></ha-icon>${this.t('dock')}</button></div></div>`;
+      <div class="block"><div style="height:46px"><button class="btn" data-a="manual_dock" ${this._remoteActive ? '' : 'disabled'}><ha-icon icon="mdi:home-import-outline"></ha-icon>${this.t('dock')}</button></div></div>`;
   }
 
   _ago(iso) {
