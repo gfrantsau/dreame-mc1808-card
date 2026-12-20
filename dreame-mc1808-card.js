@@ -172,7 +172,7 @@ v3.1.27
 • Keeps stale raster PATH hidden once shared trail mode has started.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.59';
+const CARD_VERSION = '3.1.60';
 
 const HDR_H = 114;
 const TABS_H = 42;
@@ -1151,7 +1151,7 @@ class DreameMc1808Card extends HTMLElement {
           <span class="c"></span>${b('back', 'mdi:chevron-down', 'back')}<span class="c"></span>
         </div>
       </div>
-      <div class="block"><div style="height:46px"><button class="btn ${(this._manualDocking || this._state === 'returning') ? 'danger' : ''}" data-a="manual_dock" ${(this._manualDocking || this._state === 'returning' || this._remoteActive) ? '' : 'disabled'}><ha-icon icon="${(this._manualDocking || this._state === 'returning') ? 'mdi:stop' : 'mdi:home-import-outline'}"></ha-icon>${this.t((this._manualDocking || this._state === 'returning') ? 'stop' : 'dock')}</button></div></div>`;
+      <div class="block"><div style="height:46px"><button class="btn ${(this._manualDocking || this._state === 'returning') ? 'danger' : ''}" data-a="manual_dock"><ha-icon icon="${(this._manualDocking || this._state === 'returning') ? 'mdi:stop' : 'mdi:home-import-outline'}"></ha-icon>${this.t((this._manualDocking || this._state === 'returning') ? 'stop' : 'dock')}</button></div></div>`;
   }
 
   _ago(iso) {
