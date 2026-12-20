@@ -818,7 +818,7 @@ test('robot position persists across card reloads and restores for idle fallback
   second._vid = 'vacuum.test';
   second._restoreRobotVac();
 
-  assert.deepEqual(second._lastRobotVac, [123, 456]);
+  assert.deepEqual(Array.from(second._lastRobotVac || []), [123, 456]);
   assert.equal(storage.has('dreame-mc1808-card:robot-position:vacuum.test'), true);
 });
 
@@ -839,7 +839,6 @@ test('idle fallback uses the persisted robot position when vacuum_position is un
     sprites: [],
   };
   card._ents = {};
-  card._docked = false;
   const fix = card._resolveRobot();
   assert.deepEqual(fix?.p, [50, 60]);
   assert.equal(fix?.kind, 'stale');
