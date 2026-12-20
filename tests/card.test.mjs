@@ -61,8 +61,8 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.71', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.71';/);
+test('version is patch release 3.1.72', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.72';/);
 });
 
 test('cleaning modes render Rooms, All, Zone and default to All', () => {
@@ -905,6 +905,36 @@ test('robot position is read from the integration for idle fallback', () => {
   };
   const fix = card._resolveRobot();
   assert.deepEqual(Array.from(fix?.p || []), [123, 156]);
+  assert.equal(fix?.kind, 'stale');
+});
+
+test('integration-persisted map-space position is used directly before vacuum transform', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._vid = 'vacuum.test';
+  card._ents = { image: 'image.test' };
+  card._hass = {
+    states: {
+      'vacuum.test': { state: 'idle', attributes: {} },
+      'image.test': {
+        attributes: {
+          last_robot_map_position: { x: 72, y: 84 },
+          last_robot_position: { x: 500, y: 600 },
+        },
+      },
+    },
+  };
+  card._map = {
+    tf: null,
+    tfCal: null,
+    floorBox: [0, 0, 200, 200],
+    crop: { x: 0, y: 0, w: 200, h: 200 },
+    sprites: [],
+  };
+
+  const fix = card._resolveRobot();
+
+  assert.deepEqual(Array.from(fix?.p || []), [72, 84]);
   assert.equal(fix?.kind, 'stale');
 });
 
