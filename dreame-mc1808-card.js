@@ -5,6 +5,11 @@ https://github.com/gfrantsau/dreame-mc1808-card
 v3.1.58
 • Dock now uses the same broom icon as the Clean tab.
 
+v3.1.62
+• Consumable rings now use a smooth green-to-amber-to-red color scale based on remaining life, with UX warning boundaries at 60% and 30%.
+• Added a subtle glow to active consumable rings.
+• Remaining-time hints now use the order "200 h left".
+
 v3.1.61
 • Control Dock now uses the exact same state-driven Dock/Stop renderer and actions as the Clean tab; it does not switch to Stop merely because a dock command was previously sent.
 
@@ -175,7 +180,7 @@ v3.1.27
 • Keeps stale raster PATH hidden once shared trail mode has started.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.61';
+const CARD_VERSION = '3.1.62';
 
 const HDR_H = 114;
 const TABS_H = 42;
@@ -376,6 +381,17 @@ const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a
 const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const near = (r, g, b, c, tol) => Math.abs(r - c[0]) <= tol && Math.abs(g - c[1]) <= tol && Math.abs(b - c[2]) <= tol;
 const pack = (r, g, b) => (r << 16) | (g << 8) | b;
+const consumableColor = (pct) => {
+  if (!Number.isFinite(pct)) return 'var(--ink2)';
+  const v = clamp(pct, 0, 100);
+  const green = [34, 197, 139];
+  const amber = [245, 165, 36];
+  const red = [255, 92, 92];
+  const rgb = v >= 60
+    ? mix3(amber, green, smoothstep(60, 100, v))
+    : mix3(red, amber, smoothstep(30, 60, v));
+  return `rgb(${Math.round(rgb[0])}, ${Math.round(rgb[1])}, ${Math.round(rgb[2])})`;
+};
 
 function makeTransform(cp) {
   if (!Array.isArray(cp) || cp.length < 3) return null;
@@ -1070,17 +1086,18 @@ class DreameMc1808Card extends HTMLElement {
     const vals = items.map(([, lk]) => this._n(lk));
     const gauges = items.map(([label, lk, hk, bk], i) => {
       const pct = vals[i], left = this._n(hk);
-      const col = pct === null ? 'var(--ink2)' : ['var(--cons-main)', 'var(--cons-side)', 'var(--cons-filter)'][i];
+      const col = consumableColor(pct);
       const off = pct === null ? C : C * (1 - clamp(pct, 0, 100) / 100);
+      const glow = pct === null ? '' : `filter:drop-shadow(0 0 4px ${col})`;
       const armed = this._ui.armed === bk;
       return `<div class="card gauge">
         <div class="ring"><svg viewBox="0 0 70 70">
           <circle cx="35" cy="35" r="${R}" fill="none" stroke="currentColor" stroke-opacity=".13" stroke-width="7"/>
           <circle cx="35" cy="35" r="${R}" fill="none" stroke="${col}" stroke-width="7" stroke-linecap="round"
-            stroke-dasharray="${C.toFixed(2)}" stroke-dashoffset="${off.toFixed(2)}"/></svg>
+            style="${glow}" stroke-dasharray="${C.toFixed(2)}" stroke-dashoffset="${off.toFixed(2)}"/></svg>
           <div class="v">${pct === null ? '—' : Math.round(pct) + '%'}</div></div>
         <div class="gn">${esc(this.t(label))}</div>
-        <div class="gl">${left === null ? '' : `${this.t('left')} ${Math.round(left)} ${this.t('hr')}`}</div>
+        <div class="gl">${left === null ? '' : `${Math.round(left)} ${this.t('hr')} ${this.t('left')}`}</div>
         ${this._ents[bk] ? `<button class="rbtn ${armed ? 'arm' : ''}" data-a="reset" data-v="${bk}">${armed ? this.t('reset_confirm') : this.t('reset')}</button>` : ''}
       </div>`;
     }).join('');
