@@ -1630,7 +1630,7 @@ class DreameMc1808Card extends HTMLElement {
 
   _updateLivePosition() {
     const m = this._map;
-    if (!m?.tf || !this.shadowRoot?.getElementById('robotg')) return;
+    if (!m || !this.shadowRoot?.getElementById('robotg')) return;
     const fix = this._resolveRobot();
     if (!fix) {
       if (this._dispPos) { this._posKind = 'stale'; this._updateMarker(); }
@@ -1689,7 +1689,6 @@ class DreameMc1808Card extends HTMLElement {
     if (!this._robotPixelUsable(this._dispPos)) { g.innerHTML = ''; return; }
     const rx = this._dispPos[0];
     const ry = this._dispPos[1];
-    this._rememberRobotPixel(this._dispPos);
     const stale = this._posKind === 'stale';
     g.innerHTML = `<g transform="translate(${rx.toFixed(2)} ${ry.toFixed(2)})" opacity="${stale ? '.55' : '1'}">
       <circle r="${ring.toFixed(2)}" fill="none" stroke="var(--acc)" stroke-width="${sw.toFixed(2)}" opacity=".85"
