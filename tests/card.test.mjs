@@ -555,15 +555,28 @@ test('Care keeps Consumables and reset note but removes Overall wear', () => {
   assert.match(html, /10 h left/);
 });
 
-test('Consumable colors follow green, amber and red UX boundaries', () => {
-  const { context } = loadCardClass();
-  const color = context.consumableColor;
-  assert.equal(color(100), 'rgb(34, 197, 139)');
-  assert.equal(color(60), 'rgb(245, 165, 36)');
-  assert.equal(color(30), 'rgb(255, 92, 92)');
-  assert.equal(color(0), 'rgb(255, 92, 92)');
-  assert.ok(color(80).startsWith('rgb('));
-  assert.ok(color(45).startsWith('rgb('));
+test('Consumable rings use green, amber and red states with glow', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._cfg = { language: 'en' };
+  card._hass = { language: 'en' };
+  card._ents = {};
+  card._ui = { armed: null };
+  const values = {
+    life_main: 100, life_side: 60, life_filter: 30,
+    left_main: 300, left_side: 200, left_filter: 150,
+  };
+  card._n = (key) => values[key] ?? null;
+
+  const html = card._htmlCare();
+
+  assert.match(html, /stroke="rgb\(34, 197, 139\)"/);
+  assert.match(html, /stroke="rgb\(245, 165, 36\)"/);
+  assert.match(html, /stroke="rgb\(255, 92, 92\)"/);
+  assert.match(html, /filter:drop-shadow\(0 0 4px rgb\(/);
+  assert.match(html, /300 h left/);
+  assert.match(html, /200 h left/);
+  assert.match(html, /150 h left/);
 });
 
 test('Map diagnostics only exposes Last updated', () => {
