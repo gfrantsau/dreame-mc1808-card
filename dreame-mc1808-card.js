@@ -1798,6 +1798,451 @@ class DreameMc1808Card extends HTMLElement {
     this._refreshMapFoot();
   }
 
+  _mapBadgeHtml() {
+    const opmode = String(this._v('opmode') || '').trim().toLowerCase();
+    const mapping = opmode === 'fast mapping';
+    const cleaning = this._state === 'cleaning' && !mapping;
+    if (mapping) return `<span class="badge map"><i></i>${this.t('mapping')}</span>`;
+    if (cleaning) return `<span class="badge"><i></i>${this.t('live')}</span>`;
+    return '';
+  }
+
+  _updateMapBadge() {
+    const el = this.shadowRoot?.querySelector?.('.mapstatus');
+    if (el) el.innerHTML = this._mapBadgeHtml();
+  }
+
+  _buildMapDom() {
+    const m = this._map;
+    if (!m || !m.crop) return;
+    this._teardownMap();
+    const mode = this._ui.mode;
+    const cls = mode === 'rooms' ? 'pick' : mode === 'zone' ? 'draw' : '';
+    const st = this._state;
+    const opmode = String(this._v('opmode') || '').trim().toLowerCase();
+    const badge = this._mapBadgeHtml();
+    const c = m.crop;
+    this._cache.maparea = null;
+    const controlsOpen = !!this._ui.mapToolsOpen;
+    const zoom = Number.isFinite(this._ui.mapZoom) ? this._ui.mapZoom : 1;
+    const lockIcon = controlsOpen ? 'mdi:lock-open-variant' : 'mdi:lock';
+    const zoomControls = controlsOpen
+      ? `<button class="iconbtn" data-a="map_zoom_in" title="Zoom in" aria-label="Zoom in"><ha-icon icon="mdi:plus"></ha-icon></button>
+         <button class="iconbtn" data-a="map_zoom_out" title="Zoom out" aria-label="Zoom out"><ha-icon icon="mdi:minus"></ha-icon></button>
+         <button class="iconbtn zoomreset" data-a="map_zoom_reset" title="Reset zoom to 100%" aria-label="Reset zoom to 100%"><ha-icon icon="mdi:undo-variant"></ha-icon></button>`
+      : '';
+    this.shadowRoot.getElementById('maparea').innerHTML =
+      `<div class="maptools"><div class="mapstatus">${badge}</div><div class="mapzoomtools">
+         <button class="iconbtn" data-a="map_tools_toggle" title="${controlsOpen ? 'Lock map controls' : 'Unlock map controls'}" aria-label="${controlsOpen ? 'Lock map controls' : 'Unlock map controls'}"><ha-icon icon="${lockIcon}"></ha-icon></button>
+         ${zoomControls}
+       </div></div>
+       <div class="mapviewport" id="mapviewport">
+         <div class="mapstage" id="mapstage">
+           <div class="mapwrap ${cls}" id="mapwrap"><canvas id="mcv"></canvas><svg id="mov" viewBox="${c.x} ${c.y} ${c.w} ${c.h}" preserveAspectRatio="none"></svg></div>
+         </div>
+       </div>
+       <div class="maphint" id="maphint"></div>`;
+    const wrap = this.shadowRoot.getElementById('mapwrap');
+    const viewport = this.shadowRoot.getElementById('mapviewport');
+    this._updateMapViewportInteraction();
+    this._fitMapWrap();
+    this._centerMapViewport();
+    if (typeof ResizeObserver !== 'undefined') {
+      this._ro = new ResizeObserver(() => { this._fitMapWrap(); this._paintOverlay(); });
+      this._ro.observe(this.shadowRoot.getElementById('maparea'));
+    }
+    viewport.addEventListener('pointerdown', (e) => this._mapGestureStart(e));
+    viewport.addEventListener('pointermove', (e) => this._mapGestureMove(e));
+    viewport.addEventListener('pointerup', (e) => this._mapGestureEnd(e));
+    viewport.addEventListener('pointercancel', (e) => this._mapGestureEnd(e, true));
+  }
+
+  _updateMapViewportInteraction() {
+    const viewport = this.shadowRoot?.getElementById('mapviewport');
+    if (!viewport) return;
+    const zoomed = (Number(this._ui.mapZoom) || 1) > 1;
+    const drawing = this._ui.mode === 'zone';
+    viewport.classList.toggle('zoomed', zoomed);
+    viewport.classList.toggle('draw', drawing);
+    viewport.classList.remove('dragging');
+    this._mapGesture = null;
+  }
+
+  _mapInside(e) {
+    const wrap = this.shadowRoot?.getElementById('mapwrap');
+    if (!wrap) return false;
+    const r = wrap.getBoundingClientRect();
+    return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+  }
+
+  _mapGestureStart(e) {
+    const viewport = e.currentTarget;
+    const mode = this._ui.mode;
+    const zoomed = (Number(this._ui.mapZoom) || 1) > 1;
+    if (!this._map || !this._mapInside(e)) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+    if (mode === 'zone') {
+      if (!this._map.tf) return;
+      const [x, y] = this._mapPoint(e);
+      this._mapGesture = { kind: 'zone', pointerId: e.pointerId, startX: e.clientX, startY: e.clientY };
+      this._ui.zone = { x0: x, y0: y, x1: x, y1: y, drawing: true, vac: null };
+      viewport.setPointerCapture?.(e.pointerId);
+      e.preventDefault();
+      this._paintOverlay();
+      return;
+    }
+
+    if (mode === 'rooms' && !zoomed) {
+      this._mapGesture = { kind: 'room', pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, moved: false };
+      viewport.setPointerCapture?.(e.pointerId);
+      return;
+    }
+
+    if (zoomed) {
+      this._mapGesture = {
+        kind: mode === 'rooms' ? 'room-or-pan' : 'pan',
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        left: viewport.scrollLeft,
+        top: viewport.scrollTop,
+        moved: false,
+      };
+      viewport.setPointerCapture?.(e.pointerId);
+      e.preventDefault();
+    }
+  }
+
+  _mapGestureMove(e) {
+    const g = this._mapGesture;
+    const viewport = e.currentTarget;
+    if (!g || g.pointerId !== e.pointerId) return;
+
+    if (g.kind === 'zone') {
+      const [x, y] = this._mapPoint(e);
+      const z = this._ui.zone;
+      if (!z?.drawing) return;
+      z.x1 = x;
+      z.y1 = y;
+      this._paintOverlay();
+      e.preventDefault();
+      return;
+    }
+
+    if (g.kind === 'room') return;
+
+    const dx = e.clientX - g.startX;
+    const dy = e.clientY - g.startY;
+    if (g.kind === 'room-or-pan' && !g.moved) {
+      if (Math.hypot(dx, dy) < 4) return;
+      g.kind = 'pan';
+      g.moved = true;
+      viewport.classList.add('dragging');
+    }
+    if (g.kind !== 'pan') return;
+
+    viewport.scrollLeft = g.left - dx;
+    viewport.scrollTop = g.top - dy;
+    e.preventDefault();
+  }
+
+  _mapGestureEnd(e, cancelled = false) {
+    const g = this._mapGesture;
+    const viewport = e.currentTarget;
+    if (!g || g.pointerId !== e.pointerId) return;
+
+    viewport.releasePointerCapture?.(e.pointerId);
+    viewport.classList.remove('dragging');
+    this._mapGesture = null;
+
+    if (cancelled) {
+      if (g.kind === 'zone') {
+        this._ui.zone = null;
+        this._paintOverlay();
+      }
+      return;
+    }
+
+    if (g.kind === 'zone') {
+      const z = this._ui.zone;
+      if (!z?.drawing) return;
+      z.drawing = false;
+      const w = Math.abs(z.x1 - z.x0), h = Math.abs(z.y1 - z.y0);
+      if (w < 3 || h < 3 || !this._map?.tf) {
+        this._ui.zone = null;
+      } else {
+        const a = this._map.tf.inv(Math.min(z.x0, z.x1), Math.min(z.y0, z.y1));
+        const b = this._map.tf.inv(Math.max(z.x0, z.x1), Math.max(z.y0, z.y1));
+        z.vac = [
+          Math.round(Math.min(a[0], b[0])),
+          Math.round(Math.min(a[1], b[1])),
+          Math.round(Math.max(a[0], b[0])),
+          Math.round(Math.max(a[1], b[1])),
+        ];
+      }
+      this._paintOverlay();
+      this._render();
+      return;
+    }
+
+    if (g.kind === 'room' || g.kind === 'room-or-pan') {
+      const [x, y] = this._mapPoint({ clientX: g.startX, clientY: g.startY });
+      const id = this._roomAt(x, y);
+      if (id !== null) this._toggleRoom(id);
+    }
+  }
+
+  _fitMapWrap() {
+    const area = this.shadowRoot.getElementById('maparea');
+    const viewport = this.shadowRoot.getElementById('mapviewport');
+    const stage = this.shadowRoot.getElementById('mapstage');
+    const wrap = this.shadowRoot.getElementById('mapwrap');
+    const mm = this._map;
+    if (!area || !viewport || !stage || !wrap || !mm?.crop) return;
+    const aw = viewport.clientWidth - 20, ah = viewport.clientHeight - 20;
+    if (aw <= 0 || ah <= 0) return;
+    const scale = Math.min(aw / mm.crop.w, ah / mm.crop.h);
+    const zoom = clamp(Number(this._ui.mapZoom) || 1, MAP_ZOOM_MIN, MAP_ZOOM_MAX);
+    const w = Math.max(8, mm.crop.w * scale * zoom);
+    const h = Math.max(8, mm.crop.h * scale * zoom);
+    const sw = Math.max(viewport.clientWidth, w + 20);
+    const sh = Math.max(viewport.clientHeight, h + 20);
+    stage.style.width = `${sw}px`;
+    stage.style.height = `${sh}px`;
+    wrap.style.width = `${w}px`;
+    wrap.style.height = `${h}px`;
+    wrap.style.left = `${(sw - w) / 2}px`;
+    wrap.style.top = `${(sh - h) / 2}px`;
+    this._scheduleCompose();
+  }
+
+  _centerMapViewport() {
+    const viewport = this.shadowRoot.getElementById('mapviewport');
+    const stage = this.shadowRoot.getElementById('mapstage');
+    if (!viewport || !stage) return;
+    viewport.scrollLeft = Math.max(0, (stage.scrollWidth - viewport.clientWidth) / 2);
+    viewport.scrollTop = Math.max(0, (stage.scrollHeight - viewport.clientHeight) / 2);
+  }
+
+  _changeMapZoom(delta) {
+    const current = clamp(Number(this._ui.mapZoom) || 1, MAP_ZOOM_MIN, MAP_ZOOM_MAX);
+    const next = clamp(Math.round((current + delta) * 10) / 10, MAP_ZOOM_MIN, MAP_ZOOM_MAX);
+    if (next === current) return;
+    this._ui.mapZoom = next;
+    this._updateMapViewportInteraction();
+    this._fitMapWrap();
+    this._centerMapViewport();
+    this._paintOverlay();
+  }
+
+  _cssScale() {
+    const wrap = this.shadowRoot.getElementById('mapwrap');
+    if (!wrap || !this._map?.crop) return 1;
+    return (wrap.getBoundingClientRect().width / this._map.crop.w) || 1;
+  }
+  _mapPoint(e) {
+    const wrap = this.shadowRoot.getElementById('mapwrap');
+    const r = wrap.getBoundingClientRect();
+    const c = this._map.crop;
+    return [clamp(c.x + ((e.clientX - r.left) / r.width) * c.w, c.x, c.x + c.w),
+            clamp(c.y + ((e.clientY - r.top) / r.height) * c.h, c.y, c.y + c.h)];
+  }
+  _roomAt(px, py) {
+    const m = this._map;
+    if (!m?.owner) return null;
+    const x = Math.round(px), y = Math.round(py);
+    for (let rad = 0; rad <= 6; rad++) {
+      for (let dy = -rad; dy <= rad; dy++) for (let dx = -rad; dx <= rad; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== rad) continue;
+        const xx = x + dx, yy = y + dy;
+        if (xx < 0 || yy < 0 || xx >= m.w || yy >= m.h) continue;
+        const o = m.owner[yy * m.w + xx];
+        if (o >= 0) return m.rooms[o]?.id ?? null;
+      }
+    }
+    return null;
+  }
+  _toggleRoom(id) {
+    const sel = this._ui.sel;
+    const i = sel.indexOf(id);
+    if (i >= 0) sel.splice(i, 1); else sel.push(id);
+    this._scheduleCompose();
+    this._paintOverlay();
+    this._render();
+  }
+
+
+  _updateLivePosition() {
+    const m = this._map;
+    if (!m?.tf || !this.shadowRoot?.getElementById('robotg')) return;
+    const fix = this._resolveRobot();
+    if (!fix) {
+      if (this._dispPos) { this._posKind = 'stale'; this._updateMarker(); }
+      return;
+    }
+    const next = fix.p;
+    this._posKind = fix.kind;
+    const moved = !this._posTarget || Math.hypot(next[0] - this._posTarget[0], next[1] - this._posTarget[1]) > 0.25;
+    if (!this._posTarget) {
+      this._posTarget = [...next];
+      this._dispPos = [...next];
+      this._updateMarker();
+      return;
+    }
+    this._posTarget = [...next];
+    if (moved) {
+      this._startPosAnim();
+    } else if (!this._posAnim) {
+      this._dispPos = [...next];
+      this._updateMarker();
+    }
+  }
+
+  _stopPosAnim() {
+    if (this._posAnim) {
+      cancelAnimationFrame(this._posAnim);
+      this._posAnim = null;
+    }
+  }
+
+  _startPosAnim() {
+    this._stopPosAnim();
+    const from = this._dispPos ? [...this._dispPos] : [...this._posTarget];
+    const to = this._posTarget, t0 = performance.now(), dur = 2400;
+    const step = (now) => {
+      const k = clamp((now - t0) / dur, 0, 1), e = 1 - Math.pow(1 - k, 3);
+      this._dispPos = [from[0] + (to[0] - from[0]) * e, from[1] + (to[1] - from[1]) * e];
+      this._updateMarker();
+      if (k < 1) this._posAnim = requestAnimationFrame(step);
+      else {
+        this._posAnim = null;
+        this._dispPos = [...to];
+        this._updateMarker();
+      }
+    };
+    this._posAnim = requestAnimationFrame(step);
+  }
+
+  _updateMarker() {
+    const m = this._map;
+    const g = this.shadowRoot.getElementById('robotg');
+    if (!m || !g) return;
+    if (!this._dispPos || !m.crop) { g.innerHTML = ''; return; }
+    const s = this._cssScale();
+    const ring = 13 / s, dot = 5.5 / s, sw = 2 / s;
+    const c = m.crop;
+    const rx = clamp(this._dispPos[0], c.x + ring * 0.6, c.x + c.w - ring * 0.6);
+    const ry = clamp(this._dispPos[1], c.y + ring * 0.6, c.y + c.h - ring * 0.6);
+    const stale = this._posKind === 'stale';
+    g.innerHTML = `<g transform="translate(${rx.toFixed(2)} ${ry.toFixed(2)})" opacity="${stale ? '.55' : '1'}">
+      <circle r="${ring.toFixed(2)}" fill="none" stroke="var(--acc)" stroke-width="${sw.toFixed(2)}" opacity=".85"
+        ${stale ? `stroke-dasharray="${(3 / s).toFixed(2)} ${(3 / s).toFixed(2)}"` : ''}>
+        <animate attributeName="r" values="${(ring * 0.75).toFixed(2)};${(ring * 1.7).toFixed(2)}" dur="1.8s" repeatCount="indefinite"/><animate attributeName="opacity" values=".85;0" dur="1.8s" repeatCount="indefinite"/>
+      </circle>
+      <circle r="${dot.toFixed(2)}" fill="var(--acc)" stroke="#fff" stroke-width="${sw.toFixed(2)}"/>
+    </g>`;
+  }
+
+  _paintOverlay() {
+    const m = this._map;
+    const svg = this.shadowRoot.getElementById('mov');
+    if (!m || !svg || !m.crop) return;
+    this._updateMapBadge();
+    const ui = this._ui;
+    const wrap = this.shadowRoot.getElementById('mapwrap');
+    if (wrap) wrap.className = 'mapwrap ' + (ui.mode === 'rooms' ? 'pick' : '');
+    const s = this._cssScale();
+    const fs = clamp(12 / s, 1, m.crop.w * 0.2);
+    let out = '';
+
+    const ch = this._chargerVac();
+    let dockPx = null;
+
+    if (m.tf && ch) {
+      const [du, dv] = m.tf.fwd(ch[0], ch[1]);
+      if (this._inPlan(du, dv) || this._inCrop(du, dv)) dockPx = [du, dv];
+    }
+
+    if (!dockPx && m.sprites.length) {
+      const [cx, cy] = ch && m.tf ? m.tf.fwd(ch[0], ch[1]) : [m.sprites[0].cx, m.sprites[0].cy];
+      const sprite = m.sprites.reduce((best, candidate) => {
+        if (!best) return candidate;
+        const db = (best.cx - cx) ** 2 + (best.cy - cy) ** 2;
+        const dc = (candidate.cx - cx) ** 2 + (candidate.cy - cy) ** 2;
+        return dc < db ? candidate : best;
+      }, null);
+      if (sprite) dockPx = [sprite.cx, sprite.cy];
+    }
+
+    if (dockPx) {
+      const r = 9 / s;
+      out += `<g transform="translate(${dockPx[0].toFixed(2)} ${dockPx[1].toFixed(2)})">
+        <rect x="${(-r).toFixed(2)}" y="${(-r * 0.75).toFixed(2)}" width="${(r * 2).toFixed(2)}" height="${(r * 1.5).toFixed(2)}"
+          rx="${(r * 0.45).toFixed(2)}" fill="rgba(10,16,28,.88)" stroke="var(--acc)" stroke-width="${(1.6 / s).toFixed(2)}"/>
+        <path d="M ${(-r * 0.22).toFixed(2)} ${(-r * 0.34).toFixed(2)} L ${(r * 0.16).toFixed(2)} 0 L ${(-r * 0.05).toFixed(2)} 0 L ${(r * 0.22).toFixed(2)} ${(r * 0.36).toFixed(2)} L ${(-r * 0.16).toFixed(2)} 0 L ${(r * 0.05).toFixed(2)} 0 Z" fill="var(--acc)"/></g>`;
+    }
+
+
+    if (m.rooms.length) {
+      const rooms = this._rooms();
+      m.rooms.forEach((mr) => {
+        if (mr.cx === null || mr.cx === undefined) return;
+        const room = rooms.find((r) => r.id === mr.id);
+        if (!room) return;
+        const idx = ui.sel.indexOf(mr.id);
+        if (idx >= 0 && ui.mode === 'rooms') {
+          const rad = fs * 0.85;
+          out += `<g transform="translate(${mr.cx.toFixed(2)} ${mr.cy.toFixed(2)})">
+            <circle r="${rad.toFixed(2)}" fill="var(--acc)" stroke="#fff" stroke-width="${(1.6 / s).toFixed(2)}"/>
+            <text text-anchor="middle" dy=".35em" font-size="${(fs * 0.95).toFixed(2)}" font-weight="800" fill="#fff" font-family="inherit">${idx + 1}</text></g>`;
+        } else if (ui.mode !== 'zone') {
+          out += `<text x="${mr.cx.toFixed(2)}" y="${mr.cy.toFixed(2)}" text-anchor="middle" dy=".35em"
+            font-size="${fs.toFixed(2)}" font-weight="650" fill="#eaf1ff" fill-opacity="${ui.mode === 'rooms' ? 1 : .9}"
+            stroke="rgba(6,10,20,.75)" stroke-width="${(fs * 0.3).toFixed(2)}" paint-order="stroke" font-family="inherit">${esc(this._roomName(room))}</text>`;
+        }
+      });
+    }
+
+    const z = ui.zone;
+    if (ui.mode === 'zone' && z) {
+      const x = Math.min(z.x0, z.x1), y = Math.min(z.y0, z.y1);
+      const w = Math.abs(z.x1 - z.x0), h = Math.abs(z.y1 - z.y0);
+      out += `<rect x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${w.toFixed(2)}" height="${h.toFixed(2)}"
+        fill="var(--acc)" fill-opacity=".2" stroke="var(--acc)" stroke-width="${(1.8 / s).toFixed(2)}"
+        stroke-dasharray="${(6 / s).toFixed(2)} ${(4 / s).toFixed(2)}" rx="${(3 / s).toFixed(2)}"/>`;
+      [[x, y], [x + w, y], [x, y + h], [x + w, y + h]].forEach(([cx, cy]) => {
+        out += `<circle cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${(4 / s).toFixed(2)}" fill="#fff" stroke="var(--acc)" stroke-width="${(1.6 / s).toFixed(2)}"/>`;
+      });
+    }
+    out += '<g id="robotg"></g>';
+    svg.innerHTML = out;
+
+    const fix = this._resolveRobot();
+    if (fix) {
+      this._posKind = fix.kind;
+      const changed = !this._posTarget
+        || Math.abs(this._posTarget[0] - fix.p[0]) > 0.4
+        || Math.abs(this._posTarget[1] - fix.p[1]) > 0.4;
+      this._posTarget = fix.p;
+      if (!this._dispPos) { this._dispPos = [...fix.p]; this._updateMarker(); }
+      else if (changed) this._startPosAnim();
+      else this._updateMarker();
+    } else if (this._dispPos) {
+      this._posKind = 'stale';
+      this._updateMarker();
+    } else {
+      this._posKind = 'none';
+    }
+
+    const hint = this.shadowRoot.getElementById('maphint');
+    if (hint) {
+      const show = (ui.mode === 'rooms' && !ui.sel.length && this._rooms().length) || (ui.mode === 'zone' && !ui.zone);
+      hint.innerHTML = show ? `<span>${esc(ui.mode === 'rooms' ? this.t('hint_rooms') : this.t('hint_zone'))}</span>` : '';
+    }
+    this._refreshMapFoot();
+  }
+
   _refreshMapFoot() {
     const age = this.shadowRoot.getElementById('mapage');
     if (age) {
