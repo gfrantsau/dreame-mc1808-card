@@ -2,6 +2,10 @@
 Dreame MC1808 Card v3.1.74 — Lovelace card for "Dreame MC1808 Card"
 https://github.com/gfrantsau/dreame-mc1808-card
 
+v3.1.77
+• Keeps the robot marker interpolation continuous when the cleaning map expands or its crop changes between frames.
+• Position animation is now preserved across frames belonging to the same movement session instead of being reset by normal map growth.
+
 v3.1.76
 • Restored continuous robot-marker interpolation across normal map-frame updates by preserving the active position animation when map geometry is stable.
 
@@ -221,7 +225,7 @@ v3.1.27
 • Keeps stale raster PATH hidden once shared trail mode has started.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.76';
+const CARD_VERSION = '3.1.77';
 
 const HDR_H = 114;
 const TABS_H = 42;
@@ -1332,7 +1336,7 @@ class DreameMc1808Card extends HTMLElement {
       cx.drawImage(im, 0, 0);
       let src = null;
       try { src = cx.getImageData(0, 0, w, h); } catch (e) { src = null; }
-      this._map = { w, h, src, im, owner: null, rooms: [], tfCal: makeTransform(img.attributes.calibration_points), tf: null, crop: null, floor: null, path: null, bright: null, sprites: [] };
+      this._map = { w, h, src, im, session: img.attributes.movement_trail_session || null, owner: null, rooms: [], tfCal: makeTransform(img.attributes.calibration_points), tf: null, crop: null, floor: null, path: null, bright: null, sprites: [] };
       this._map.tf = this._map.tfCal;
       this._detectRooms();
       this._analyze();
@@ -1352,7 +1356,12 @@ class DreameMc1808Card extends HTMLElement {
       } else {
         this._chooseTransform();
       }
-      const preservePosition = stableGeometry && !!previousMap?.tf && !!this._dispPos;
+      const sameMapSession = !!previousMap
+        && previousMap.w === w
+        && previousMap.h === h
+        && previousMap.session
+        && previousMap.session === this._map.session;
+      const preservePosition = sameMapSession && !!this._dispPos && !!previousMap?.tf;
       if (!preservePosition) {
         this._stopPosAnim();
         this._posTarget = null;
