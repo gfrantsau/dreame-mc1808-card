@@ -27,7 +27,7 @@ function loadCardClass() {
     console: { info() {}, log() {}, warn() {}, error() {} },
     HTMLElement: HTMLElementStub,
     customElements: { get() { return undefined; }, define() {} },
-    window: { customCards: [] },
+    window: { customCards: [], localStorage: { getItem() { return null; }, setItem() {} } },
     document: { createElement() { return {}; } },
     ResizeObserver: class { observe() {} disconnect() {} },
     requestAnimationFrame() {},
@@ -54,8 +54,8 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.64', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.64';/);
+test('version is patch release 3.1.65', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.65';/);
 });
 
 test('cleaning modes render Rooms, All, Zone and default to All', () => {
@@ -800,6 +800,49 @@ test('robot marker pulse is always rendered', () => {
   card._updateMarker();
   assert.match(robotg.innerHTML, /<animate attributeName="r"/);
   assert.match(robotg.innerHTML, /repeatCount="indefinite"/);
+});
+
+test('robot position persists across card reloads and restores for idle fallback', () => {
+  const { Card, context } = loadCardClass();
+  const storage = new Map();
+  context.window.localStorage = {
+    getItem: (key) => storage.get(key) ?? null,
+    setItem: (key, value) => storage.set(key, value),
+  };
+
+  const first = new Card();
+  first._vid = 'vacuum.test';
+  first._rememberRobotVac([123, 456]);
+
+  const second = new Card();
+  second._vid = 'vacuum.test';
+  second._restoreRobotVac();
+
+  assert.deepEqual(second._lastRobotVac, [123, 456]);
+  assert.equal(storage.has('dreame-mc1808-card:robot-position:vacuum.test'), true);
+});
+
+test('idle fallback uses the persisted robot position when vacuum_position is unavailable', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._vid = 'vacuum.test';
+  card._hass = {
+    states: {
+      'vacuum.test': { state: 'idle', attributes: {} },
+    },
+  };
+  card._lastRobotVac = [50, 60];
+  card._map = {
+    tf: { fwd: (x, y) => [x, y] },
+    floorBox: [0, 0, 100, 100],
+    crop: { x: 0, y: 0, w: 100, h: 100 },
+    sprites: [],
+  };
+  card._ents = {};
+  card._docked = false;
+  const fix = card._resolveRobot();
+  assert.deepEqual(fix?.p, [50, 60]);
+  assert.equal(fix?.kind, 'stale');
 });
 
 test('Control tab no longer renders spin controls', () => {
