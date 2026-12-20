@@ -5,6 +5,10 @@ https://github.com/gfrantsau/dreame-mc1808-card
 v3.1.58
 • Dock now uses the same broom icon as the Clean tab.
 
+v3.1.66
+• Moved the persistent last robot position from browser localStorage into the Dreame MC1808 integration.
+• The card now uses the integration's last_robot_position as the cross-device fallback when vacuum_position is temporarily unavailable.
+
 v3.1.65
 • Preserved the last valid robot position across card reloads so the pulsing robot marker remains visible in Idle when the map entity temporarily has no vacuum_position.
 
@@ -186,7 +190,7 @@ v3.1.27
 • Keeps stale raster PATH hidden once shared trail mode has started.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.65';
+const CARD_VERSION = '3.1.66';
 
 const HDR_H = 114;
 const TABS_H = 42;
@@ -653,7 +657,6 @@ class DreameMc1808Card extends HTMLElement {
     this._dispPos = null; this._posTarget = null; this._posAnim = null; this._posKind = 'none';
     this._rasterPathSession = null; this._rasterPathVisible = true; this._rasterPathHideRevision = null; this._rasterPathRevision = null; this._mapGesture = null;
     this._lastRobotVac = null;
-    this._lastRobotVacStorageKey = null;
     this._lastChargerVac = null;
     this._ro = null; this._composeRaf = null; this._posTick = null;
   }
@@ -673,7 +676,7 @@ class DreameMc1808Card extends HTMLElement {
     this._ui.mapToolsOpen = false;
     this._ui.mapZoom = 1;
     this._resolvedAt = 0; this._cache = {}; this._lastRefs = null; this._built = false;
-    this._rasterPathSession = null; this._rasterPathVisible = true; this._rasterPathHideRevision = null; this._lastRobotVac = null; this._lastRobotVacStorageKey = null; this._lastChargerVac = null; this._dispPos = null; this._posTarget = null;
+    this._rasterPathSession = null; this._rasterPathVisible = true; this._rasterPathHideRevision = null; this._lastRobotVac = null this._lastChargerVac = null; this._dispPos = null; this._posTarget = null;
     this._stopHold(false);
     this._exitRemote();
     this._remoteActive = false;
@@ -751,49 +754,20 @@ class DreameMc1808Card extends HTMLElement {
   tt(g, k) { return (I18N[this._lang][g] || {})[k] ?? k; }
 
   _ensureVacuum() {
-    if (this._vid && this._hass.states[this._vid]) {
-      this._restoreRobotVac();
-      return;
-    }
+    if (this._vid && this._hass.states[this._vid]) return;
     if (this._cfg.entity) {
       this._vid = this._cfg.entity;
-      this._restoreRobotVac();
       return;
     }
     const ids = Object.keys(this._hass.states).filter((e) => e.startsWith('vacuum.'));
     this._vid = ids.find((e) => this._hass.states[e].attributes?.model === 'dreame.vacuum.mc1808')
       || ids.find((e) => /mc1808/i.test(e)) || null;
-    this._restoreRobotVac();
-  }
-  _robotVacStorageKey() {
-    return this._vid ? `dreame-mc1808-card:robot-position:${this._vid}` : null;
-  }
-
-  _restoreRobotVac() {
-    const key = this._robotVacStorageKey();
-    if (!key || this._lastRobotVacStorageKey === key || this._lastRobotVac) return;
-    this._lastRobotVacStorageKey = key;
-    try {
-      const raw = typeof window !== 'undefined' ? window.localStorage?.getItem(key) : null;
-      const data = raw ? JSON.parse(raw) : null;
-      const x = Number(data?.x), y = Number(data?.y);
-      if (Number.isFinite(x) && Number.isFinite(y)) this._lastRobotVac = [x, y];
-    } catch (e) {}
   }
 
   _rememberRobotVac(pos) {
     const x = Number(pos?.[0]), y = Number(pos?.[1]);
     if (!Number.isFinite(x) || !Number.isFinite(y)) return;
-    const changed = !this._lastRobotVac
-      || Math.hypot(x - this._lastRobotVac[0], y - this._lastRobotVac[1]) > 0.1;
     this._lastRobotVac = [x, y];
-    const key = this._robotVacStorageKey();
-    if (!key || !changed) return;
-    try {
-      if (typeof window !== 'undefined') {
-        window.localStorage?.setItem(key, JSON.stringify({ x, y, updated_at: Date.now() }));
-      }
-    } catch (e) {}
   }
 
   _ensureResolved() {
@@ -1516,6 +1490,14 @@ class DreameMc1808Card extends HTMLElement {
     if (vp && typeof vp.x === 'number' && typeof vp.y === 'number') return [vp.x, vp.y];
     return null;
   }
+  _lastIntegrationPosVac() {
+    let vp = this._s('image')?.attributes?.last_robot_position;
+    if (Array.isArray(vp)) vp = { x: vp[0], y: vp[1] };
+    if (vp && Number.isFinite(Number(vp.x)) && Number.isFinite(Number(vp.y))) {
+      return [Number(vp.x), Number(vp.y)];
+    }
+    return null;
+  }
   _inCrop(px, py) {
     const m = this._map;
     if (!m?.crop) return false;
@@ -1562,8 +1544,11 @@ class DreameMc1808Card extends HTMLElement {
       const [u, v] = m.tf.fwd(vp[0], vp[1]);
       if (this._inPlan(u, v)) return { p: [u, v], kind: 'live', vac: [...vp] };
     }
-    if (this._lastRobotVac) {
-      const [u, v] = m.tf.fwd(this._lastRobotVac[0], this._lastRobotVac[1]);
+    const persisted = this._lastIntegrationPosVac();
+    const fallback = persisted || this._lastRobotVac;
+    if (fallback) {
+      this._lastRobotVac = [...fallback];
+      const [u, v] = m.tf.fwd(fallback[0], fallback[1]);
       if (this._inPlan(u, v)) return { p: [u, v], kind: 'stale' };
       if (this._inCrop(u, v)) return { p: [u, v], kind: 'stale' };
     }
