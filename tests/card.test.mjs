@@ -68,8 +68,8 @@ test('consumable glow uses native SVG blur and compact percentage typography', (
   assert.doesNotMatch(SOURCE, /filter:drop-shadow\(0 0 4px/);
 });
 
-test('version is patch release 3.1.84', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.84';/);
+test('version is patch release 3.1.85', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.85';/);
 });
 
 
@@ -429,6 +429,40 @@ test('settings expose refresh map but no regeneration action', () => {
 test('map tools overlay does not intercept map pointer gestures', () => {
   assert.match(SOURCE, /\.maptools\{[^}]*pointer-events:none/);
   assert.match(SOURCE, /\.mapzoomtools \.iconbtn\{pointer-events:auto\}/);
+});
+
+
+test('locking map controls preserves the current scroll position', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._ui = { mapToolsOpen: true, mapZoom: 2 };
+  const oldViewport = { scrollLeft: 147, scrollTop: 93 };
+  const newViewport = {
+    scrollLeft: 0,
+    scrollTop: 0,
+    scrollWidth: 1000,
+    scrollHeight: 700,
+    clientWidth: 400,
+    clientHeight: 300,
+  };
+  card.shadowRoot = {
+    getElementById: (id) => id === 'mapviewport' ? oldViewport : null,
+  };
+  card._buildMapDom = () => {
+    card.shadowRoot.getElementById = (id) => id === 'mapviewport' ? newViewport : null;
+  };
+  card._scheduleCompose = () => {};
+  card._paintOverlay = () => {};
+
+  card._onClick({
+    target: {
+      closest: () => ({ tagName: 'BUTTON', dataset: { a: 'map_tools_toggle' } }),
+    },
+  });
+
+  assert.equal(card._ui.mapToolsOpen, false);
+  assert.equal(newViewport.scrollLeft, 147);
+  assert.equal(newViewport.scrollTop, 93);
 });
 
 test('map controls use a lock and reveal plus/minus only when unlocked', () => {

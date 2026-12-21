@@ -241,7 +241,7 @@ v3.1.27
 • Keeps stale raster PATH hidden once shared trail mode has started.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.84';
+const CARD_VERSION = '3.1.85';
 
 const HDR_H = 114;
 const TABS_H = 42;
@@ -2394,12 +2394,23 @@ class DreameMc1808Card extends HTMLElement {
       case 'locate': this._f(this._vac('locate')); this._toast(this.t('started')); break;
       case 'toggle': this._f(this._toggle(v)); break;
       case 'sound': this._f(this._press('b_sound')); break;
-      case 'map_tools_toggle':
+      case 'map_tools_toggle': {
+        const viewport = this.shadowRoot?.getElementById('mapviewport');
+        const savedLeft = viewport?.scrollLeft ?? null;
+        const savedTop = viewport?.scrollTop ?? null;
         this._ui.mapToolsOpen = !this._ui.mapToolsOpen;
         this._buildMapDom();
+        const restoredViewport = this.shadowRoot?.getElementById('mapviewport');
+        if (restoredViewport && savedLeft !== null && savedTop !== null) {
+          const maxLeft = Math.max(0, restoredViewport.scrollWidth - restoredViewport.clientWidth);
+          const maxTop = Math.max(0, restoredViewport.scrollHeight - restoredViewport.clientHeight);
+          restoredViewport.scrollLeft = clamp(savedLeft, 0, maxLeft);
+          restoredViewport.scrollTop = clamp(savedTop, 0, maxTop);
+        }
         this._scheduleCompose();
         this._paintOverlay();
         break;
+      }
       case 'map_zoom_in': this._changeMapZoom(MAP_ZOOM_STEP); break;
       case 'map_zoom_out': this._changeMapZoom(-MAP_ZOOM_STEP); break;
       case 'map_zoom_reset':
