@@ -2147,8 +2147,10 @@ class DreameMc1808Card extends HTMLElement {
     }
     if (g.kind !== 'pan') return;
 
-    const maxLeft = Math.max(0, viewport.scrollWidth - viewport.clientWidth);
-    const maxTop = Math.max(0, viewport.scrollHeight - viewport.clientHeight);
+    const scrollWidth = Number(viewport.scrollWidth);
+    const scrollHeight = Number(viewport.scrollHeight);
+    const maxLeft = Number.isFinite(scrollWidth) ? Math.max(0, scrollWidth - viewport.clientWidth) : Number.POSITIVE_INFINITY;
+    const maxTop = Number.isFinite(scrollHeight) ? Math.max(0, scrollHeight - viewport.clientHeight) : Number.POSITIVE_INFINITY;
     const rawLeft = g.left - dx;
     const rawTop = g.top - dy;
     const nextLeft = clamp(rawLeft, 0, maxLeft);
