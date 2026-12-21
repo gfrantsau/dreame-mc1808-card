@@ -68,8 +68,8 @@ test('consumable glow uses native SVG blur and compact percentage typography', (
   assert.doesNotMatch(SOURCE, /filter:drop-shadow\(0 0 4px/);
 });
 
-test('version is patch release 3.1.83', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.83';/);
+test('version is patch release 3.1.84', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.84';/);
 });
 
 
@@ -614,6 +614,11 @@ test('zoom boundary presses keep zoom within the configured range', () => {
   card._ui.mapZoom = 0.7;
   card._onClick({ target: { closest: () => ({ tagName: 'BUTTON', dataset: { a: 'map_zoom_out' } }) } });
   assert.equal(card._ui.mapZoom, 0.7);
+});
+
+test('map viewport hides the native scrollbar while remaining scrollable', () => {
+  assert.match(SOURCE, /\.mapviewport\{[^}]*scrollbar-width:none/);
+  assert.match(SOURCE, /\.mapviewport::\-webkit-scrollbar\{display:none;width:0;height:0\}/);
 });
 
 test('map rubber-band resistance and snap-back are implemented', () => {

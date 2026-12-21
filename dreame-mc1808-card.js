@@ -241,7 +241,7 @@ v3.1.27
 • Keeps stale raster PATH hidden once shared trail mode has started.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.83';
+const CARD_VERSION = '3.1.84';
 
 const HDR_H = 114;
 const TABS_H = 42;
@@ -557,7 +557,8 @@ ha-icon{--mdc-icon-size:20px;display:inline-flex}
   box-shadow:0 0 0 1px color-mix(in srgb,var(--acc) 16%,transparent) inset, 0 10px 30px -18px #000}
 .maparea::before{content:'';position:absolute;inset:0;pointer-events:none;
   background:radial-gradient(circle at 1px 1px, rgba(255,255,255,.05) 1px, transparent 1.4px) 0 0/18px 18px}
-.mapviewport{position:absolute;inset:0;overflow:auto;overscroll-behavior:contain;user-select:none;-webkit-user-select:none}
+.mapviewport{position:absolute;inset:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;user-select:none;-webkit-user-select:none}
+.mapviewport::-webkit-scrollbar{display:none;width:0;height:0}
 .mapstage.rubber-band{transition:transform 180ms cubic-bezier(.22,.72,.28,1)}
 .mapviewport.zoomed{touch-action:none;cursor:grab}
 .mapviewport.zoomed.dragging{cursor:grabbing}
