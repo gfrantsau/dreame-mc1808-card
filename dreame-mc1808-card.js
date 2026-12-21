@@ -59,6 +59,7 @@ v3.1.67
 
 v3.1.89
 • Keeps the configured Passes value highlighted in All mode even though the control is disabled.
+• Release v3.1.89 [release]
 
 v3.1.88
 • Replaces the Passes stepper with the same segmented container style used by Water, with x1, x2 and x3 options.
