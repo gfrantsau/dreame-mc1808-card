@@ -68,10 +68,45 @@ test('consumable glow uses native SVG blur and compact percentage typography', (
   assert.doesNotMatch(SOURCE, /filter:drop-shadow\(0 0 4px/);
 });
 
-test('version is patch release 3.1.86', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.86';/);
+test('version is patch release 3.1.87', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.87';/);
 });
 
+
+test('tab switching preserves the map viewport scroll position', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  let viewport = {
+    scrollLeft: 137,
+    scrollTop: 91,
+    scrollWidth: 1000,
+    scrollHeight: 800,
+    clientWidth: 400,
+    clientHeight: 300,
+  };
+  card.shadowRoot = {
+    getElementById: (id) => id === 'mapviewport' ? viewport : null,
+  };
+  card._ui = { tab: 'clean', armed: null };
+  card._map = {};
+  card._render = () => {};
+  card._buildMapDom = () => {};
+  card._scheduleCompose = () => {};
+  card._paintOverlay = () => {};
+
+  const tabEvent = (value) => ({
+    target: { closest: () => ({ tagName: 'DIV', dataset: { a: 'tab', v: value } }) },
+  });
+
+  card._onClick(tabEvent('care'));
+  assert.deepEqual(card._savedMapViewport, { left: 137, top: 91 });
+
+  viewport.scrollLeft = 0;
+  viewport.scrollTop = 0;
+  card._onClick(tabEvent('clean'));
+  assert.equal(viewport.scrollLeft, 137);
+  assert.equal(viewport.scrollTop, 91);
+});
 
 test('active Control exit action uses the legacy Exit manual mode icon', () => {
   assert.match(SOURCE, /data-a="exit_control"><ha-icon icon="mdi:exit-to-app"><\/ha-icon>/);
