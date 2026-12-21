@@ -57,6 +57,9 @@ v3.1.68
 v3.1.67
 • Reuses the integration-persisted robot position when an idle/charging state enters the docked fallback path, so the marker survives a card/page reload.
 
+v3.1.88
+• Replaces the Passes stepper with the same segmented container style used by Water, with x1, x2 and x3 options.
+
 v3.1.87
 • Preserves the map viewport scroll position when switching between Clean, Care, Settings and Control.
 
@@ -248,7 +251,7 @@ v3.1.27
 • Keeps stale raster PATH hidden once shared trail mode has started.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.87';
+const CARD_VERSION = '3.1.88';
 
 const HDR_H = 114;
 const TABS_H = 42;
@@ -1136,12 +1139,9 @@ class DreameMc1808Card extends HTMLElement {
   }
   _htmlRepeats() {
     const active = this._ui.mode !== 'all';
+    const selected = active ? clamp(this._repeats(this._ui.mode), 1, 3) : null;
     return `<label>${this.t('repeats')}</label>
-      <div class="stepper">
-        <button data-a="rep" data-v="-1" ${active ? '' : 'disabled'} aria-label="-"><ha-icon icon="mdi:minus"></ha-icon></button>
-        <b>${active ? this._repeats(this._ui.mode) : '—'}</b>
-        <button data-a="rep" data-v="1" ${active ? '' : 'disabled'} aria-label="+"><ha-icon icon="mdi:plus"></ha-icon></button>
-      </div>`;
+      <div class="seg">${[1, 2, 3].map((n) => `<button class="${selected === n ? 'on' : ''}" data-a="rep" data-v="${n}"${active ? '' : ' disabled'}>x${n}</button>`).join('')}</div>`;
   }
   _htmlAction(state) {
     const ui = this._ui;
@@ -2434,7 +2434,7 @@ class DreameMc1808Card extends HTMLElement {
           this._f(this._call('select', 'select_option', { option: v }, { entity_id: this._ents.water }));
         }
         break;
-      case 'rep': this._stepRepeats(Number(v)); break;
+      case 'rep': this._setRepeats(Number(v)); break;
       case 'speed': ui.speed = v; this._render(); break;
       case 'start': this._start(); break;
       case 'resume': this._f(this._vac('start')); break;
@@ -2488,11 +2488,11 @@ class DreameMc1808Card extends HTMLElement {
       if (lbl) lbl.textContent = `${e.target.value}%`;
     }
   }
-  _stepRepeats(delta) {
+  _setRepeats(value) {
     if (this._ui.mode === 'all') return;
+    const next = clamp(Number(value), 1, 3);
     const kind = this._ui.mode === 'zone' ? 'zone' : 'rooms';
     const k = kind === 'zone' ? 'zoneRep' : 'roomRep';
-    const next = clamp(this._repeats(kind) + delta, 1, 5);
     this._ui[k] = next;
     const key = kind === 'zone' ? 'zone_repeats' : 'room_repeats';
     if (this._ents[key]) this._call('number', 'set_value', { value: next }, { entity_id: this._ents[key] }).catch(() => {});
