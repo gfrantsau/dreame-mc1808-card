@@ -46,6 +46,13 @@ function loadCardClass() {
   return { Card: context.__DreameMc1808Card, context };
 }
 
+test('map composition keeps its canvas helper methods', () => {
+  assert.match(SOURCE, /_maskCanvas\(mask, w, h, colorFn\)/);
+  assert.match(SOURCE, /_upscaleCrop\(canvas, crop, W, H\)/);
+  assert.match(SOURCE, /this\._maskCanvas\(m\.floor, m\.w, m\.h\)/);
+  assert.match(SOURCE, /this\._upscaleCrop\(this\._maskCanvas\(m\.floor/);
+});
+
 test('card JavaScript parses and registers without browser globals', () => {
   const script = new vm.Script(SOURCE, { filename: CARD_PATH });
   assert.ok(script, 'Node should parse the complete card source');
@@ -54,8 +61,209 @@ test('card JavaScript parses and registers without browser globals', () => {
   assert.equal(context.window.customCards[0].type, 'dreame-mc1808-card');
 });
 
-test('version is patch release 3.1.65', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.65';/);
+test('consumable glow uses native SVG blur and compact percentage typography', () => {
+  assert.match(SOURCE, /<feGaussianBlur stdDeviation="2\.8"/);
+  assert.match(SOURCE, /filterUnits="objectBoundingBox"/);
+  assert.match(SOURCE, /font-size:13px;line-height:1;letter-spacing:-\.15px/);
+  assert.doesNotMatch(SOURCE, /filter:drop-shadow\(0 0 4px/);
+});
+
+test('version is patch release 3.1.87', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.87';/);
+});
+
+
+test('tab switching preserves the map viewport scroll position', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  let viewport = {
+    scrollLeft: 137,
+    scrollTop: 91,
+    scrollWidth: 1000,
+    scrollHeight: 800,
+    clientWidth: 400,
+    clientHeight: 300,
+  };
+  card.shadowRoot = {
+    getElementById: (id) => id === 'mapviewport' ? viewport : null,
+  };
+  card._ui = { tab: 'clean', armed: null };
+  card._map = {};
+  card._render = () => {};
+  card._buildMapDom = () => {};
+  card._scheduleCompose = () => {};
+  card._paintOverlay = () => {};
+
+  const tabEvent = (value) => ({
+    target: { closest: () => ({ tagName: 'DIV', dataset: { a: 'tab', v: value } }) },
+  });
+
+  card._onClick(tabEvent('care'));
+  assert.equal(card._savedMapViewport.left, 137);
+  assert.equal(card._savedMapViewport.top, 91);
+
+  viewport.scrollLeft = 0;
+  viewport.scrollTop = 0;
+  card._onClick(tabEvent('clean'));
+  assert.equal(viewport.scrollLeft, 137);
+  assert.equal(viewport.scrollTop, 91);
+});
+
+test('active Control exit action uses the legacy Exit manual mode icon', () => {
+  assert.match(SOURCE, /data-a="exit_control"><ha-icon icon="mdi:exit-to-app"><\/ha-icon>/);
+});
+
+
+test('Returning keeps the existing map geometry even when a new frame crop jitters', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._map = {
+    w: 640,
+    h: 360,
+    crop: { x: 40, y: 30, w: 560, h: 300 },
+  };
+  card._hass = { language: 'en', states: {} };
+  card._vid = 'vacuum.test';
+
+  Object.defineProperty(card, '_state', { configurable: true, get: () => 'returning' });
+  assert.equal(card._shouldHoldReturningMapGeometry(card._map, 640, 360), true);
+  assert.equal(card._shouldHoldReturningMapGeometry(card._map, 800, 450), false);
+});
+
+
+test('map reloads preserve robot interpolation when the local raster cycle is unchanged', () => {
+  assert.match(SOURCE, /const preservePosition = sameRasterCycle && !!this\._dispPos && !!previousMap\?\.tf/);
+  assert.match(SOURCE, /if \(!preservePosition\) \{\n        this\._stopPosAnim\(\);/);
+});
+
+
+test('cleaning-session map growth preserves robot interpolation state', () => {
+  assert.match(SOURCE, /const sameRasterCycle = !!previousMap/);
+  assert.match(SOURCE, /previousMap\.cycle === this\._map\.cycle/);
+  assert.match(SOURCE, /const preservePosition = sameRasterCycle && !!this\._dispPos && !!previousMap\?\.tf/);
+});
+
+
+
+
+
+
+test('activating Control suppresses the previous raster path and requests a fresh map', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._remoteActive = false;
+  card._rasterPathVisible = true;
+  card._rasterPathCycle = 1;
+  card._rasterPathRevision = 'old-revision';
+  card._ui = { tab: 'manual', speed: 'normal' };
+  card._vid = 'vacuum.test';
+  card._ext = () => Promise.resolve();
+  let refreshed = 0;
+  card._refreshMap = () => { refreshed += 1; };
+  card._scheduleCompose = () => {};
+  card._paintOverlay = () => {};
+
+  card._onHoldStart({
+    preventDefault() {},
+    pointerId: 1,
+    target: {
+      closest: () => ({
+        dataset: { hold: 'forward' },
+        classList: { add() {} },
+        setPointerCapture() {},
+      }),
+    },
+  });
+
+  assert.equal(card._remoteActive, true);
+  assert.equal(card._manualRasterPathSuppressed, true);
+  assert.equal(card._rasterPathVisible, false);
+  assert.equal(refreshed, 1);
+});
+
+test('new cleaning session releases manual raster-path suppression', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._hass = {
+    states: {
+      'vacuum.test': {
+        state: 'docked',
+        attributes: {},
+      },
+    },
+  };
+  card._vid = 'vacuum.test';
+  card._manualRasterPathSuppressed = true;
+  card._rasterPathCycle = 1;
+  card._rasterPathCycleActive = false;
+  card._rasterPathRevision = 'rev-1';
+  card._rasterPathState = 'docked';
+
+  card._hass.states['vacuum.test'].state = 'cleaning';
+  card._syncRasterPath({ attributes: {} }, 'rev-2');
+
+  assert.equal(card._manualRasterPathSuppressed, false);
+  assert.equal(card._rasterPathVisible, true);
+  assert.equal(card._rasterPathCycle, 2);
+
+  card._syncRasterPath({ attributes: {} }, 'rev-3');
+  assert.equal(card._rasterPathVisible, true);
+});
+
+test('new cleaning state hides the old raster path until a fresh map frame arrives', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._hass = {
+    states: {
+      'vacuum.test': {
+        state: 'docked',
+        attributes: {},
+      },
+    },
+  };
+  card._vid = 'vacuum.test';
+
+  card._syncRasterPath({ attributes: {} }, 'map-1');
+  assert.equal(card._rasterPathVisible, true);
+
+  card._hass.states['vacuum.test'].state = 'cleaning';
+  card._syncRasterPath({ attributes: {} }, 'map-1');
+  assert.equal(card._rasterPathVisible, false);
+
+  card._syncRasterPath({ attributes: {} }, 'map-2');
+  assert.equal(card._rasterPathVisible, true);
+
+  card._hass.states['vacuum.test'].state = 'paused';
+  card._syncRasterPath({ attributes: {} }, 'map-3');
+  assert.equal(card._rasterPathVisible, true);
+
+  card._hass.states['vacuum.test'].state = 'docked';
+  card._syncRasterPath({ attributes: {} }, 'map-4');
+
+  card._hass.states['vacuum.test'].state = 'cleaning';
+  card._syncRasterPath({ attributes: {} }, 'map-4');
+  assert.equal(card._rasterPathVisible, false);
+});
+
+test('raster path remains visible during return to the dock', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._hass = {
+    states: {
+      'vacuum.test': {
+        state: 'cleaning',
+        attributes: {},
+      },
+    },
+  };
+  card._vid = 'vacuum.test';
+
+  card._syncRasterPath({ attributes: {} }, 'map-1');
+  assert.equal(card._rasterPathVisible, true);
+
+  card._hass.states['vacuum.test'].state = 'returning';
+  card._syncRasterPath({ attributes: {} }, 'map-2');
+  assert.equal(card._rasterPathVisible, true);
 });
 
 test('cleaning modes render Rooms, All, Zone and default to All', () => {
@@ -140,57 +348,103 @@ test('Clean header uses compact Area, Time and Battery metrics without stat tile
   assert.match(SOURCE, /\.stat b\{display:block;font-size:18px/);
 });
 
-test('card renders Xiaomi raster-path without a canonical movement trail', () => {
+test('card renders Xiaomi raster-path without an integration-owned canonical trail', () => {
   assert.doesNotMatch(SOURCE, /_trailVac|_trailVisibleCount|_trailPendingTargetIndex|_updateTrailOverlay|_trailTargetIndexForFix|_commitReachedTrailPoint/);
   assert.ok(!SOURCE.includes('<g id="trailg">'));
   assert.match(SOURCE, /const pa = this\._rasterPathVisible \? smoothstep/);
 });
 
-test('new cleaning session hides the old raster path until a fresh map frame arrives', () => {
+
+
+
+
+
+test('Water tank status is exposed in Settings', () => {
   const { Card } = loadCardClass();
   const card = new Card();
+  card._cfg = { language: 'en' };
+  card._hass = { language: 'en', states: {} };
+  card._ui = { mapBusy: false };
+  card._ents = { water_box: 'sensor.water_box' };
+  card._s = (key) => key === 'water_box' ? { state: '1' } : undefined;
+  card._v = (key) => key === 'water_box' ? '1' : null;
+  const html = card._htmlSettings();
 
-  card._syncRasterSession(
-    { attributes: { movement_trail_session: 'session-1' } },
-    'map-1',
-  );
-  assert.equal(card._rasterPathVisible, true);
-
-  card._syncRasterSession(
-    { attributes: { movement_trail_session: 'session-2' } },
-    'map-1',
-  );
-  assert.equal(card._rasterPathVisible, false);
-
-  card._syncRasterSession(
-    { attributes: { movement_trail_session: 'session-2' } },
-    'map-2',
-  );
-  assert.equal(card._rasterPathVisible, true);
-
-  card._syncRasterSession(
-    { attributes: { movement_trail_session: 'session-3' } },
-    'map-3',
-  );
-  assert.equal(card._rasterPathVisible, true);
+  assert.match(html, /Water tank/);
+  assert.match(html, /<small class="water-tank-state" style="color:var\(--ok\)">Attached<\/small>/);
+  assert.doesNotMatch(html, /class="water-tank-state"[^>]*>—<\/small>/);
 });
 
-test('raster path is not hidden after cleaning finishes', () => {
+test('Water controls are disabled when the tank is removed', () => {
   const { Card } = loadCardClass();
   const card = new Card();
-  card._rasterPathSession = 'session-1';
-  card._rasterPathVisible = true;
-  card._syncRasterSession(
-    { attributes: { movement_trail_session: 'session-1' } },
-    'map-1',
-  );
-  assert.equal(card._rasterPathVisible, true);
+  card._cfg = { language: 'en' };
+  card._hass = { language: 'en', states: {} };
+  card._ui = { waterOpt: null };
+  card._ents = { water: 'select.water', water_box: 'sensor.water_box' };
+  card._s = (key) => {
+    if (key === 'water') return { state: 'High', attributes: { options: ['Low', 'Medium', 'High'] } };
+    if (key === 'water_box') return { state: '0' };
+    return undefined;
+  };
+  card._v = (key) => key === 'water_box' ? '0' : key === 'water' ? 'High' : null;
+  const html = card._htmlWater();
+
+  assert.equal((html.match(/disabled/g) || []).length, 3);
+});
+
+test('Water controls are enabled when the tank is attached', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._cfg = { language: 'en' };
+  card._hass = { language: 'en', states: {} };
+  card._ui = { waterOpt: null };
+  card._ents = { water: 'select.water', water_box: 'sensor.water_box' };
+  card._s = (key) => {
+    if (key === 'water') return { state: 'High', attributes: { options: ['Low', 'Medium', 'High'] } };
+    if (key === 'water_box') return { state: '1' };
+    return undefined;
+  };
+  card._v = (key) => key === 'water_box' ? '1' : key === 'water' ? 'High' : null;
+  const html = card._htmlWater();
+
+  assert.equal((html.match(/disabled/g) || []).length, 0);
+});
+
+test('Water tank settings use Removed without a placeholder dash', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._cfg = { language: 'en' };
+  card._hass = { language: 'en', states: {} };
+  card._ents = { water_box: 'sensor.water_box' };
+  card._s = () => ({ state: '0' });
+  card._v = () => '0';
+  const html = card._htmlSettings();
+
+  assert.match(html, /Water tank/);
+  assert.match(html, /<small class="water-tank-state" style="color:var\(--bad\)">Removed<\/small>/);
+  assert.doesNotMatch(html, /class="water-tank-state"[^>]*>—<\/small>/);
 });
 
 
+test('Settings map card is labeled Refresh map and shows Last updated inline', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._cfg = { language: 'en' };
+  card._hass = { language: 'en', states: {} };
+  card._ents = { b_refresh_map: 'button.refresh_map', map_updated: 'sensor.map_updated' };
+  card._ui = { mapBusy: false };
+  card._v = (key) => key === 'map_updated' ? new Date(Date.now() - 60000).toISOString() : null;
+  card._s = (key) => key === 'b_refresh_map' ? { state: 'off' } : undefined;
+  card._ago = () => '1 min ago';
 
+  const html = card._htmlSettings();
 
-
+  assert.match(html, /<b>Refresh map<\/b>/);
+  assert.match(html, /<small>Last updated 1 min ago<\/small>/);
+  assert.doesNotMatch(html, /Map diagnostics/);
+  assert.doesNotMatch(html, /<div class="kv"><span>Last updated<\/span>/);
+});
 
 test('settings expose refresh map but no regeneration action', () => {
   const { Card } = loadCardClass();
@@ -212,6 +466,122 @@ test('map tools overlay does not intercept map pointer gestures', () => {
   assert.match(SOURCE, /\.maptools\{[^}]*pointer-events:none/);
   assert.match(SOURCE, /\.mapzoomtools \.iconbtn\{pointer-events:auto\}/);
 });
+
+
+test('locking map controls preserves the current scroll position', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._ui = { mapToolsOpen: true, mapZoom: 2 };
+  const oldViewport = { scrollLeft: 147, scrollTop: 93 };
+  const newViewport = {
+    scrollLeft: 0,
+    scrollTop: 0,
+    scrollWidth: 1000,
+    scrollHeight: 700,
+    clientWidth: 400,
+    clientHeight: 300,
+  };
+  card.shadowRoot = {
+    getElementById: (id) => id === 'mapviewport' ? oldViewport : null,
+  };
+  card._buildMapDom = () => {
+    card.shadowRoot.getElementById = (id) => id === 'mapviewport' ? newViewport : null;
+  };
+  card._scheduleCompose = () => {};
+  card._paintOverlay = () => {};
+
+  card._onClick({
+    target: {
+      closest: () => ({ tagName: 'BUTTON', dataset: { a: 'map_tools_toggle' } }),
+    },
+  });
+
+  assert.equal(card._ui.mapToolsOpen, false);
+  assert.equal(newViewport.scrollLeft, 147);
+  assert.equal(newViewport.scrollTop, 93);
+});
+
+
+test('switching Rooms, All and Zone preserves the current scroll position', () => {
+  const { Card } = loadCardClass();
+
+  for (const mode of ['rooms', 'all', 'zone']) {
+    const card = new Card();
+    card._ui = { mode: 'all', mapToolsOpen: true, mapZoom: 2 };
+    card._map = { crop: { x: 0, y: 0, w: 100, h: 100 } };
+
+    let currentViewport = {
+      scrollLeft: 147,
+      scrollTop: 93,
+      scrollWidth: 1000,
+      scrollHeight: 700,
+      clientWidth: 400,
+      clientHeight: 300,
+    };
+    const nextViewport = {
+      scrollLeft: 0,
+      scrollTop: 0,
+      scrollWidth: 1000,
+      scrollHeight: 700,
+      clientWidth: 400,
+      clientHeight: 300,
+    };
+
+    card.shadowRoot = {
+      getElementById: (id) => id === 'mapviewport' ? currentViewport : null,
+    };
+    card._render = () => {};
+    card._buildMapDom = () => {
+      currentViewport = nextViewport;
+      card.shadowRoot.getElementById = (id) => id === 'mapviewport' ? currentViewport : null;
+    };
+    card._scheduleCompose = () => {};
+    card._paintOverlay = () => {};
+
+    card._onClick({
+      target: {
+        closest: () => ({ tagName: 'BUTTON', dataset: { a: 'mode', v: mode } }),
+      },
+    });
+
+    assert.equal(card._ui.mode, mode);
+    assert.equal(currentViewport.scrollLeft, 147);
+    assert.equal(currentViewport.scrollTop, 93);
+  }
+});
+
+
+test('map gestures are gated by the lock state', () => {
+  assert.match(SOURCE, /\.mapviewport\.unlocked\{overflow:auto;overscroll-behavior:contain\}/);
+  assert.match(SOURCE, /\.mapviewport\{[^}]*overflow:hidden;overscroll-behavior:auto/);
+  assert.match(SOURCE, /\.mapviewport\.unlocked\.zoomed\{touch-action:none;cursor:grab\}/);
+  assert.match(SOURCE, /viewport\.classList\.toggle\('unlocked', unlocked\)/);
+  assert.match(SOURCE, /if \(!unlocked\) return;/);
+});
+
+
+test('locked map swipes do not start a map pan gesture', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._ui = { mapToolsOpen: false, mode: 'all', mapZoom: 2 };
+  card._map = { crop: { x: 0, y: 0, w: 100, h: 100 } };
+  const viewport = { setPointerCapture() {} };
+  card.shadowRoot = {
+    getElementById: (id) => id === 'mapwrap' ? { getBoundingClientRect: () => ({ left: 0, top: 0, right: 200, bottom: 200 }) } : null,
+  };
+  card._mapInside = () => true;
+  card._mapGestureStart({
+    currentTarget: viewport,
+    pointerType: 'touch',
+    button: 0,
+    pointerId: 1,
+    clientX: 100,
+    clientY: 100,
+    preventDefault() { throw new Error('locked map gesture must not prevent page scrolling'); },
+  });
+  assert.equal(card._mapGesture, null);
+});
+
 
 test('map controls use a lock and reveal plus/minus only when unlocked', () => {
   const { Card } = loadCardClass();
@@ -398,6 +768,49 @@ test('zoom boundary presses keep zoom within the configured range', () => {
   assert.equal(card._ui.mapZoom, 0.7);
 });
 
+test('map viewport hides the native scrollbar while remaining scrollable', () => {
+  assert.match(SOURCE, /\.mapviewport\{[^}]*scrollbar-width:none/);
+  assert.match(SOURCE, /\.mapviewport::\-webkit-scrollbar\{display:none;width:0;height:0\}/);
+});
+
+test('map rubber-band resistance and snap-back are implemented', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  assert.equal(card._rubberValue(-100) < 0, true);
+  assert.equal(card._rubberValue(100) > 0, true);
+  assert.equal(Math.abs(card._rubberValue(100)) <= 72, true);
+  assert.equal(SOURCE.includes('mapstage.rubber-band'), true);
+  assert.match(SOURCE, /_resetMapRubber\(false\)/);
+});
+
+test('zoomed map drag clamps scroll and applies rubber-band at the left edge', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  const stage = { style: {}, classList: { toggle() {}, add() {}, remove() {} } };
+  const viewport = {
+    clientWidth: 300, clientHeight: 200,
+    scrollWidth: 900, scrollHeight: 700,
+    scrollLeft: 0, scrollTop: 0,
+    classList: { add() {}, remove() {} },
+  };
+  card.shadowRoot = {
+    getElementById: (id) => id === 'mapstage' ? stage : id === 'mapviewport' ? viewport : null,
+  };
+  card._mapGesture = { kind: 'pan', pointerId: 1, startX: 100, startY: 100, left: 0, top: 0, moved: true };
+
+  card._mapGestureMove({
+    pointerId: 1,
+    clientX: 180,
+    clientY: 120,
+    currentTarget: viewport,
+    preventDefault() {},
+  });
+
+  assert.equal(viewport.scrollLeft, 0);
+  assert.equal(viewport.scrollTop, 0);
+  assert.equal(card._mapRubber.x > 0, true);
+  assert.equal(card._mapRubber.y > 0, true);
+});
 test('Zone context shows selected state and Clear instead of coordinates', () => {
   const { Card } = loadCardClass();
   const card = new Card();
@@ -434,24 +847,58 @@ test('Zone Clear action actually clears the selected zone', () => {
   assert.equal(renders, 1);
 });
 
-test('Dock action is always enabled regardless of manual control state', () => {
+test('Control tab uses Exit control mode while manual control is active', () => {
   const { Card } = loadCardClass();
   const card = new Card();
   card._cfg = { language: 'en' };
-  card._hass = { language: 'en' };
+  card._hass = { language: 'en', states: { 'vacuum.test': { state: 'docked', attributes: {} } } };
+  card._vid = 'vacuum.test';
   card._ui = { speed: 'normal' };
-
   card._remoteActive = false;
+
   const inactive = card._htmlManual();
   assert.match(inactive, /data-a="home"/);
-  assert.match(inactive, /mdi:home-import-outline/);
-  assert.doesNotMatch(inactive, /disabled/);
+  assert.match(inactive, /Dock/);
 
   card._remoteActive = true;
   const active = card._htmlManual();
-  assert.match(active, /data-a="home"/);
-  assert.match(active, /mdi:home-import-outline/);
-  assert.doesNotMatch(active, /disabled/);
+  assert.match(active, /data-a="exit_control"/);
+  assert.match(active, /Exit control mode/);
+  assert.match(active, /mdi:exit-to-app/);
+  assert.doesNotMatch(active, /data-a="home"/);
+});
+
+
+test('Exit control mode action terminates manual control without docking', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._remoteActive = true;
+  let exits = 0;
+  card._deactivateManualControl = () => { exits += 1; card._remoteActive = false; };
+
+  card._onClick({
+    target: {
+      closest: () => ({ tagName: 'BUTTON', dataset: { a: 'exit_control' } }),
+    },
+  });
+
+  assert.equal(exits, 1);
+  assert.equal(card._remoteActive, false);
+});
+
+
+test('Control tab shows Stop after exiting while the robot is returning', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._cfg = { language: 'en' };
+  card._hass = { language: 'en', states: { 'vacuum.test': { state: 'returning', attributes: {} } } };
+  card._vid = 'vacuum.test';
+  card._ui = { speed: 'normal' };
+  card._remoteActive = false;
+
+  const html = card._htmlManual();
+  assert.match(html, /data-a="stop"/);
+  assert.match(html, />Stop<\/button>/);
 });
 
 test('hidden page always terminates manual control', () => {
@@ -551,7 +998,7 @@ test('Care keeps Consumables and reset note but removes Overall wear', () => {
   assert.doesNotMatch(html, /Overall wear/);
   assert.ok(html.indexOf('Consumables') < html.indexOf('Reset a counter only after'));
   assert.match(html, /rgb\(34, 197, 139\)|rgb\(.*\)/);
-  assert.match(html, /filter:drop-shadow\(0 0 4px/);
+  assert.match(html, /filter="url\(#consumable-glow-0\)"/);
   assert.match(html, /10 h left/);
 });
 
@@ -577,30 +1024,28 @@ test('Consumable rings use green, amber and red states with glow', () => {
   assert.match(html, /stroke="rgb\(34, 197, 139\)"/);
   assert.match(html, /stroke="rgb\(245, 165, 36\)"/);
   assert.match(html, /stroke="rgb\(255, 92, 92\)"/);
-  assert.match(html, /filter:drop-shadow\(0 0 4px rgb\(/);
+  assert.match(html, /filter="url\(#consumable-glow-0\)"/);
   assert.match(html, /300 h left/);
   assert.match(html, /200 h left/);
   assert.match(html, /150 h left/);
 });
 
-test('Map diagnostics only exposes Last updated', () => {
+test('Refresh map Settings card exposes Last updated', () => {
   const { Card } = loadCardClass();
   const card = new Card();
   card._cfg = { language: 'en' };
-  card._hass = { language: 'en' };
+  card._hass = { language: 'en', states: {} };
+  card._ents = { b_refresh_map: 'button.refresh_map', map_updated: 'sensor.map_updated' };
   card._ui = { mapBusy: false };
-  card._ents = { b_refresh_map: 'button.test' };
-  card._s = (key) => key === 'b_refresh_map' ? { state: 'idle' } : null;
-  card._v = (key) => key === 'map_updated' ? '2026-12-19T07:00:00Z' : null;
-  card._ago = () => '1 minute ago';
-  card._rooms = () => [{ id: 1 }, { id: 2 }];
+  card._v = (key) => key === 'map_updated' ? new Date(Date.now() - 60000).toISOString() : null;
+  card._s = (key) => key === 'b_refresh_map' ? { state: 'off' } : undefined;
+  card._ago = () => '1 min ago';
 
   const html = card._htmlSettings();
 
-  assert.match(html, /Map diagnostics/);
-  assert.match(html, /Last updated/);
-  assert.doesNotMatch(html, /<span>rooms<\/span>/i);
-  assert.doesNotMatch(html, /Map error/);
+  assert.match(html, /<b>Refresh map<\/b>/);
+  assert.match(html, /<small>Last updated 1 min ago<\/small>/);
+  assert.doesNotMatch(html, /Map diagnostics/);
 });
 
 test('room entity data supports both array and object forms', () => {
@@ -673,7 +1118,10 @@ test('release workflow normalizes an optional v prefix for manual dispatch', () 
 test('release workflow uses guarded release-branch pushes or manual dispatch', () => {
   const workflow = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'release.yml'), 'utf8');
 
+  assert.doesNotMatch(workflow, /\n\s*create:\s*$/m);
   assert.match(workflow, /\n\s*push:\n/);
+  assert.ok(workflow.includes("github.event_name == 'push'"));
+  assert.doesNotMatch(workflow, /github\.event_name == 'create'/);
   assert.ok(workflow.includes("startsWith(github.ref_name, 'release/v')"));
   assert.ok(workflow.includes("contains(github.event.head_commit.message, '[release]')"));
   assert.ok(workflow.includes('gh release create "$TAG_NAME"'));
@@ -799,46 +1247,242 @@ test('robot marker pulse is always rendered', () => {
   assert.match(robotg.innerHTML, /repeatCount="indefinite"/);
 });
 
-test('robot position persists across card reloads and restores for idle fallback', () => {
-  const { Card, context } = loadCardClass();
-  const storage = new Map();
-  context.window.localStorage = {
-    getItem: (key) => storage.get(key) ?? null,
-    setItem: (key, value) => storage.set(key, value),
-  };
-
-  const first = new Card();
-  first._vid = 'vacuum.test';
-  first._rememberRobotVac([123, 456]);
-
-  const second = new Card();
-  second._vid = 'vacuum.test';
-  second._restoreRobotVac();
-
-  assert.deepEqual(Array.from(second._lastRobotVac || []), [123, 456]);
-  assert.equal(storage.has('dreame-mc1808-card:robot-position:vacuum.test'), true);
-});
-
-test('idle fallback uses the persisted robot position when vacuum_position is unavailable', () => {
+test('integration-persisted robot position survives the docked fallback path used after reload', () => {
   const { Card } = loadCardClass();
   const card = new Card();
   card._vid = 'vacuum.test';
+  card._ents = { image: 'image.test' };
+  card._hass = {
+    states: {
+      'vacuum.test': {
+        state: 'idle',
+        attributes: {},
+      },
+      'image.test': {
+        attributes: {
+          last_robot_position: { x: 123, y: 156 },
+        },
+      },
+    },
+  };
+  card._map = {
+    tf: { fwd: (x, y) => [x, y] },
+    floorBox: [0, 0, 200, 200],
+    crop: { x: 0, y: 0, w: 200, h: 200 },
+    sprites: [],
+  };
+  Object.defineProperty(card, '_docked', { configurable: true, get: () => true });
+  const fix = card._resolveRobot();
+  assert.deepEqual(Array.from(fix?.p || []), [123, 156]);
+  assert.equal(fix?.kind, 'stale');
+});
+
+test('persisted robot position prefers the canonical map calibration transform after reload', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._vid = 'vacuum.test';
+  card._ents = { image: 'image.test' };
   card._hass = {
     states: {
       'vacuum.test': { state: 'idle', attributes: {} },
+      'image.test': { attributes: { last_robot_position: { x: 40, y: 50 } } },
     },
   };
-  card._lastRobotVac = [50, 60];
+  card._map = {
+    tfCal: { fwd: (x, y) => [x + 20, y + 30] },
+    tf: { fwd: () => [999, 999] },
+    floorBox: [0, 0, 200, 200],
+    crop: { x: 0, y: 0, w: 200, h: 200 },
+    sprites: [],
+  };
+  const fix = card._resolveRobot();
+  assert.deepEqual(Array.from(fix?.p || []), [60, 80]);
+  assert.equal(fix?.kind, 'stale');
+});
+
+test('Idle remains a stale-position state while the charging sensor reports Charging', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._vid = 'vacuum.test';
+  card._ents = { image: 'image.test', charging: 'sensor.charging' };
+  card._hass = {
+    states: {
+      'vacuum.test': { state: 'idle', attributes: {} },
+      'sensor.charging': { state: 'Charging', attributes: {} },
+      'image.test': { attributes: { last_robot_position: { x: 123, y: 156 } } },
+    },
+  };
   card._map = {
     tf: { fwd: (x, y) => [x, y] },
+    floorBox: [0, 0, 200, 200],
+    crop: { x: 0, y: 0, w: 200, h: 200 },
+    sprites: [],
+  };
+  assert.equal(card._docked, false);
+  const fix = card._resolveRobot();
+  assert.deepEqual(Array.from(fix?.p || []), [123, 156]);
+  assert.equal(fix?.kind, 'stale');
+});
+
+test('robot position is read from the integration for idle fallback', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._vid = 'vacuum.test';
+  card._ents = { image: 'image.test' };
+  card._hass = {
+    states: {
+      'vacuum.test': { state: 'idle', attributes: {} },
+      'image.test': { attributes: { last_robot_position: { x: 123, y: 156 } } },
+    },
+  };
+  card._map = {
+    tf: { fwd: (x, y) => [x, y] },
+    floorBox: [0, 0, 200, 200],
+    crop: { x: 0, y: 0, w: 200, h: 200 },
+    sprites: [],
+  };
+  const fix = card._resolveRobot();
+  assert.deepEqual(Array.from(fix?.p || []), [123, 156]);
+  assert.equal(fix?.kind, 'stale');
+});
+
+test('integration-persisted map-space position is used directly before vacuum transform', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._vid = 'vacuum.test';
+  card._ents = { image: 'image.test' };
+  card._hass = {
+    states: {
+      'vacuum.test': { state: 'idle', attributes: {} },
+      'image.test': {
+        attributes: {
+          last_robot_map_position: { x: 72, y: 84 },
+          last_robot_position: { x: 500, y: 600 },
+        },
+      },
+    },
+  };
+  card._map = {
+    tf: null,
+    tfCal: null,
+    floorBox: [0, 0, 200, 200],
+    crop: { x: 0, y: 0, w: 200, h: 200 },
+    sprites: [],
+  };
+
+  const fix = card._resolveRobot();
+
+  assert.deepEqual(Array.from(fix?.p || []), [72, 84]);
+  assert.equal(fix?.kind, 'stale');
+});
+
+test('current vacuum_position overrides the integration persisted fallback', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._vid = 'vacuum.test';
+  card._ents = { image: 'image.test' };
+  card._hass = {
+    states: {
+      'vacuum.test': { state: 'cleaning', attributes: {} },
+      'image.test': {
+        attributes: {
+          vacuum_position: { x: 10, y: 20 },
+          last_robot_position: { x: 100, y: 200 },
+        },
+      },
+    },
+  };
+  card._map = {
+    tf: { fwd: (x, y) => [x, y] },
+    floorBox: [0, 0, 300, 300],
+    crop: { x: 0, y: 0, w: 300, h: 300 },
+    sprites: [],
+  };
+  const fix = card._resolveRobot();
+  assert.deepEqual(Array.from(fix?.p || []), [10, 20]);
+  assert.equal(fix?.kind, 'live');
+});
+
+test('docked charger position does not overwrite the remembered robot vacuum coordinate', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._vid = 'vacuum.test';
+  card._ents = { image: 'image.test' };
+  card._hass = {
+    states: {
+      'vacuum.test': { state: 'docked', attributes: {} },
+      'image.test': { attributes: { charger: [90, 90] } },
+    },
+  };
+  card._map = {
+    tf: { fwd: (x, y) => [x, y] },
+    tfCal: null,
     floorBox: [0, 0, 100, 100],
     crop: { x: 0, y: 0, w: 100, h: 100 },
     sprites: [],
   };
-  card._ents = {};
+  card._lastRobotVac = [10, 20];
+
   const fix = card._resolveRobot();
-  assert.deepEqual(Array.from(fix?.p || []), [50, 60]);
-  assert.equal(fix?.kind, 'stale');
+
+  assert.deepEqual(Array.from(fix.p), [90, 90]);
+  assert.equal(fix.kind, 'dock');
+  assert.deepEqual(Array.from(card._lastRobotVac), [10, 20]);
+});
+
+test('robot marker remains available from the last map pixel when all position transforms are temporarily unavailable', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._map = {
+    tf: null,
+    tfCal: null,
+    crop: { x: 0, y: 0, w: 200, h: 200 },
+    w: 200,
+    h: 200,
+    sprites: [],
+  };
+  card._lastRobotPx = [72, 84];
+
+  const fix = card._resolveRobot();
+
+  assert.deepEqual(Array.from(fix.p), [72, 84]);
+  assert.equal(fix.kind, 'stale');
+});
+
+test('marker heartbeat can restore a persisted pixel position without a current transform', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  const robotg = { innerHTML: '' };
+  card.shadowRoot = { getElementById: (id) => id === 'robotg' ? robotg : null };
+  card._map = { tf: null, crop: { x: 0, y: 0, w: 200, h: 200 } };
+  card._lastRobotPx = [72, 84];
+  card._posTarget = null;
+
+  card._updateLivePosition();
+
+  assert.deepEqual(Array.from(card._posTarget || []), [72, 84]);
+  assert.deepEqual(Array.from(card._dispPos || []), [72, 84]);
+  assert.equal(card._posKind, 'stale');
+  assert.match(robotg.innerHTML, /translate\(72\.00 84\.00\)/);
+});
+
+test('marker refresh heartbeat is not restricted to cleaning or returning states', () => {
+  assert.match(SOURCE, /this\._posTick = setInterval\(\(\) => \{\n\s*if \(this\._map\) this\._updateLivePosition\(\);\n\s*\}, 500\);/);
+});
+
+test('invalid marker coordinates are rejected instead of clamped to the map edge', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  const robotg = { innerHTML: 'old' };
+  card.shadowRoot = { getElementById: (id) => id === 'robotg' ? robotg : null };
+  card._map = { crop: { x: 0, y: 0, w: 100, h: 100 } };
+  card._dispPos = [150, 150];
+  card._posKind = 'stale';
+  card._cssScale = () => 1;
+
+  card._updateMarker();
+
+  assert.equal(robotg.innerHTML, '');
 });
 
 test('Control tab no longer renders spin controls', () => {
@@ -915,7 +1559,8 @@ test('Control tab uses the requested labels and state-specific instruction', () 
   const { Card } = loadCardClass();
   const card = new Card();
   card._cfg = { language: 'en' };
-  card._hass = { language: 'en' };
+  card._hass = { language: 'en', states: { 'vacuum.test': { state: 'docked', attributes: {} } } };
+  card._vid = 'vacuum.test';
   card._ui = { speed: 'normal' };
 
   card._remoteActive = false;
@@ -928,8 +1573,9 @@ test('Control tab uses the requested labels and state-specific instruction', () 
   card._remoteActive = true;
   const active = card._htmlManual();
   assert.match(active, /Press and hold a direction button to move the robot/);
-  assert.match(active, /Dock/);
-  assert.match(active, /data-a="home"/);
+  assert.match(active, /Exit control mode/);
+  assert.match(active, /data-a="exit_control"/);
+  assert.doesNotMatch(active, /data-a="home"/);
   assert.doesNotMatch(active, /Press a direction button to activate control mode/);
 });
 
@@ -1040,7 +1686,7 @@ test('map badge stays hidden while charging even when the previous DOM showed Li
 test('map gesture controller pans only when zoomed and keeps interaction state coherent', () => {
   const { Card } = loadCardClass();
   const card = new Card();
-  card._ui = { mapZoom: 1.5, mode: 'all' };
+  card._ui = { mapToolsOpen: true, mapZoom: 1.5, mode: 'all' };
   const classes = new Set();
   const viewport = {
     classList: {
@@ -1071,7 +1717,7 @@ test('map gesture controller pans only when zoomed and keeps interaction state c
 test('room taps and zoomed room panning share one gesture path', () => {
   const { Card } = loadCardClass();
   const card = new Card();
-  card._ui = { mapZoom: 1.5, mode: 'rooms', sel: [] };
+  card._ui = { mapToolsOpen: true, mapZoom: 1.5, mode: 'rooms', sel: [] };
   const classes = new Set();
   const viewport = {
     classList: {
@@ -1107,7 +1753,7 @@ test('room taps and zoomed room panning share one gesture path', () => {
 test('zone drawing is owned by the viewport gesture controller and survives zoomed mode', () => {
   const { Card } = loadCardClass();
   const card = new Card();
-  card._ui = { mapZoom: 1.7, mode: 'zone', zone: null };
+  card._ui = { mapToolsOpen: true, mapZoom: 1.7, mode: 'zone', zone: null };
   const classes = new Set();
   const viewport = {
     classList: {
