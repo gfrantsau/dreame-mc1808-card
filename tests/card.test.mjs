@@ -622,8 +622,8 @@ test('map rubber-band resistance and snap-back are implemented', () => {
   assert.equal(card._rubberValue(-100) < 0, true);
   assert.equal(card._rubberValue(100) > 0, true);
   assert.equal(Math.abs(card._rubberValue(100)) <= 72, true);
-  assert.match(SOURCE, /mapstage\\.rubber-band/);
-  assert.match(SOURCE, /_resetMapRubber\\(false\\)/);
+  assert.match(SOURCE, /mapstage\.rubber-band/);
+  assert.match(SOURCE, /_resetMapRubber\(false\)/);
 });
 
 test('zoomed map drag clamps scroll and applies rubber-band at the left edge', () => {
