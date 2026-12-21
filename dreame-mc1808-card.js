@@ -2,6 +2,10 @@
 Dreame MC1808 Card v3.1.74 — Lovelace card for "Dreame MC1808 Card"
 https://github.com/gfrantsau/dreame-mc1808-card
 
+v3.1.86
+• Switching between Rooms, All and Zone preserves the current map scroll position.
+• Map scrolling/panning is available only while the map lock is open; while locked, swipes pass through to page scrolling.
+
 v3.1.81
 • Refined the Water tank Settings block to match the compact Settings card layout.
 • The block now shows only Water tank and the current Attached / Removed state, with no placeholder dashes or duplicated status.
@@ -241,7 +245,7 @@ v3.1.27
 • Keeps stale raster PATH hidden once shared trail mode has started.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.85';
+const CARD_VERSION = '3.1.86';
 
 const HDR_H = 114;
 const TABS_H = 42;
@@ -557,12 +561,13 @@ ha-icon{--mdc-icon-size:20px;display:inline-flex}
   box-shadow:0 0 0 1px color-mix(in srgb,var(--acc) 16%,transparent) inset, 0 10px 30px -18px #000}
 .maparea::before{content:'';position:absolute;inset:0;pointer-events:none;
   background:radial-gradient(circle at 1px 1px, rgba(255,255,255,.05) 1px, transparent 1.4px) 0 0/18px 18px}
-.mapviewport{position:absolute;inset:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;user-select:none;-webkit-user-select:none}
+.mapviewport{position:absolute;inset:0;overflow:hidden;overscroll-behavior:auto;scrollbar-width:none;user-select:none;-webkit-user-select:none}
+.mapviewport.unlocked{overflow:auto;overscroll-behavior:contain}
 .mapviewport::-webkit-scrollbar{display:none;width:0;height:0}
 .mapstage.rubber-band{transition:transform 180ms cubic-bezier(.22,.72,.28,1)}
-.mapviewport.zoomed{touch-action:none;cursor:grab}
-.mapviewport.zoomed.dragging{cursor:grabbing}
-.mapviewport.draw{touch-action:none;cursor:crosshair}
+.mapviewport.unlocked.zoomed{touch-action:none;cursor:grab}
+.mapviewport.unlocked.zoomed.dragging{cursor:grabbing}
+.mapviewport.unlocked.draw{touch-action:none;cursor:crosshair}
 .mapstage{position:relative;min-width:100%;min-height:100%}
 .mapwrap{position:absolute}
 .mapwrap canvas,.mapwrap svg{position:absolute;inset:0;width:100%;height:100%;display:block}
@@ -2062,11 +2067,32 @@ class DreameMc1808Card extends HTMLElement {
     viewport.addEventListener('pointercancel', (e) => this._mapGestureEnd(e, true));
   }
 
+  _captureMapViewport() {
+    const viewport = this.shadowRoot?.getElementById('mapviewport');
+    if (!viewport) return null;
+    return {
+      left: Number(viewport.scrollLeft) || 0,
+      top: Number(viewport.scrollTop) || 0,
+    };
+  }
+
+  _restoreMapViewport(position) {
+    if (!position) return;
+    const viewport = this.shadowRoot?.getElementById('mapviewport');
+    if (!viewport) return;
+    const maxLeft = Math.max(0, Number(viewport.scrollWidth) - viewport.clientWidth);
+    const maxTop = Math.max(0, Number(viewport.scrollHeight) - viewport.clientHeight);
+    viewport.scrollLeft = clamp(position.left, 0, maxLeft);
+    viewport.scrollTop = clamp(position.top, 0, maxTop);
+  }
+
   _updateMapViewportInteraction() {
     const viewport = this.shadowRoot?.getElementById('mapviewport');
     if (!viewport) return;
+    const unlocked = !!this._ui.mapToolsOpen;
     const zoomed = (Number(this._ui.mapZoom) || 1) > 1;
     const drawing = this._ui.mode === 'zone';
+    viewport.classList.toggle('unlocked', unlocked);
     viewport.classList.toggle('zoomed', zoomed);
     viewport.classList.toggle('draw', drawing);
     viewport.classList.remove('dragging');
@@ -2083,12 +2109,13 @@ class DreameMc1808Card extends HTMLElement {
   _mapGestureStart(e) {
     const viewport = e.currentTarget;
     const mode = this._ui.mode;
+    const unlocked = !!this._ui.mapToolsOpen;
     const zoomed = (Number(this._ui.mapZoom) || 1) > 1;
     if (!this._map || !this._mapInside(e)) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
 
     if (mode === 'zone') {
-      if (!this._map.tf) return;
+      if (!unlocked || !this._map.tf) return;
       const [x, y] = this._mapPoint(e);
       this._mapGesture = { kind: 'zone', pointerId: e.pointerId, startX: e.clientX, startY: e.clientY };
       this._ui.zone = { x0: x, y0: y, x1: x, y1: y, drawing: true, vac: null };
@@ -2098,11 +2125,13 @@ class DreameMc1808Card extends HTMLElement {
       return;
     }
 
-    if (mode === 'rooms' && !zoomed) {
+    if (mode === 'rooms' && (!zoomed || !unlocked)) {
       this._mapGesture = { kind: 'room', pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, moved: false };
-      viewport.setPointerCapture?.(e.pointerId);
+      if (unlocked) viewport.setPointerCapture?.(e.pointerId);
       return;
     }
+
+    if (!unlocked) return;
 
     if (zoomed) {
       this._resetMapRubber(true);
@@ -2136,7 +2165,10 @@ class DreameMc1808Card extends HTMLElement {
       return;
     }
 
-    if (g.kind === 'room') return;
+    if (g.kind === 'room') {
+      if (Math.hypot(e.clientX - g.startX, e.clientY - g.startY) >= 4) g.moved = true;
+      return;
+    }
 
     const dx = e.clientX - g.startX;
     const dy = e.clientY - g.startY;
@@ -2214,6 +2246,7 @@ class DreameMc1808Card extends HTMLElement {
     }
 
     if (g.kind === 'room' || g.kind === 'room-or-pan') {
+      if (g.moved) return;
       const [x, y] = this._mapPoint({ clientX: g.startX, clientY: g.startY });
       const id = this._roomAt(x, y);
       if (id !== null) this._toggleRoom(id);
@@ -2366,11 +2399,18 @@ class DreameMc1808Card extends HTMLElement {
         this._render();
         if (v === 'clean' && this._map) { this._buildMapDom(); this._scheduleCompose(); this._paintOverlay(); }
         break;
-      case 'mode':
+      case 'mode': {
+        const savedViewport = this._captureMapViewport();
         ui.mode = v;
         this._render();
-        if (this._map) { this._buildMapDom(); this._scheduleCompose(); this._paintOverlay(); }
+        if (this._map) {
+          this._buildMapDom();
+          this._restoreMapViewport(savedViewport);
+          this._scheduleCompose();
+          this._paintOverlay();
+        }
         break;
+      }
       case 'room': { const r = this._rooms().find((x) => String(x.id) === v); if (r) this._toggleRoom(r.id); break; }
       case 'rooms_all': ui.sel = this._rooms().map((r) => r.id); this._scheduleCompose(); this._paintOverlay(); this._render(); break;
       case 'rooms_clear': ui.sel = []; this._scheduleCompose(); this._paintOverlay(); this._render(); break;
@@ -2395,18 +2435,10 @@ class DreameMc1808Card extends HTMLElement {
       case 'toggle': this._f(this._toggle(v)); break;
       case 'sound': this._f(this._press('b_sound')); break;
       case 'map_tools_toggle': {
-        const viewport = this.shadowRoot?.getElementById('mapviewport');
-        const savedLeft = viewport?.scrollLeft ?? null;
-        const savedTop = viewport?.scrollTop ?? null;
+        const savedViewport = this._captureMapViewport();
         this._ui.mapToolsOpen = !this._ui.mapToolsOpen;
         this._buildMapDom();
-        const restoredViewport = this.shadowRoot?.getElementById('mapviewport');
-        if (restoredViewport && savedLeft !== null && savedTop !== null) {
-          const maxLeft = Math.max(0, restoredViewport.scrollWidth - restoredViewport.clientWidth);
-          const maxTop = Math.max(0, restoredViewport.scrollHeight - restoredViewport.clientHeight);
-          restoredViewport.scrollLeft = clamp(savedLeft, 0, maxLeft);
-          restoredViewport.scrollTop = clamp(savedTop, 0, maxTop);
-        }
+        this._restoreMapViewport(savedViewport);
         this._scheduleCompose();
         this._paintOverlay();
         break;
