@@ -68,8 +68,8 @@ test('consumable glow uses native SVG blur and compact percentage typography', (
   assert.doesNotMatch(SOURCE, /filter:drop-shadow\(0 0 4px/);
 });
 
-test('version is patch release 3.1.87', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.87';/);
+test('version is patch release 3.1.88', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.88';/);
 });
 
 
@@ -281,6 +281,38 @@ test('cleaning modes render Rooms, All, Zone and default to All', () => {
   assert.equal(new Card()._ui.mode, 'all');
 });
 
+test('Passes use the Water-style segmented container with x1 x2 x3 options', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._cfg = { language: 'en' };
+  card._hass = { language: 'en' };
+  card._ui = { mode: 'rooms', roomRep: 2 };
+  card._ents = {};
+
+  const html = card._htmlRepeats();
+
+  assert.match(html, /<label>Passes<\/label>/);
+  assert.match(html, /class="seg"/);
+  assert.deepEqual(Array.from(html.matchAll(/data-a="rep" data-v="([123])"/g), (m) => m[1]), ['1', '2', '3']);
+  assert.match(html, /class="on"[^>]*data-a="rep" data-v="2"/);
+  assert.match(html, />x1<\/button>/);
+  assert.match(html, />x2<\/button>/);
+  assert.match(html, />x3<\/button>/);
+  assert.doesNotMatch(html, /class="stepper"/);
+
+  card._onClick({
+    target: {
+      closest: () => ({ tagName: 'BUTTON', dataset: { a: 'rep', v: '3' } }),
+    },
+  });
+  assert.equal(card._ui.roomRep, 3);
+
+  card._ui.mode = 'all';
+  const allHtml = card._htmlRepeats();
+  assert.match(allHtml, /data-a="rep" data-v="1" disabled/);
+  assert.match(allHtml, /data-a="rep" data-v="2" disabled/);
+  assert.match(allHtml, /data-a="rep" data-v="3" disabled/);
+});
 test('Passes control no longer shows the Rooms & zones hint', () => {
   const { Card } = loadCardClass();
   const card = new Card();
