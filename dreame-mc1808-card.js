@@ -2159,14 +2159,14 @@ class DreameMc1808Card extends HTMLElement {
     viewport.scrollTop = nextTop;
 
     const rubberX = rawLeft < 0
-      ? this._rubberValue(rawLeft)
+      ? -this._rubberValue(rawLeft)
       : rawLeft > maxLeft
-        ? this._rubberValue(rawLeft - maxLeft)
+        ? -this._rubberValue(rawLeft - maxLeft)
         : 0;
     const rubberY = rawTop < 0
-      ? this._rubberValue(rawTop)
+      ? -this._rubberValue(rawTop)
       : rawTop > maxTop
-        ? this._rubberValue(rawTop - maxTop)
+        ? -this._rubberValue(rawTop - maxTop)
         : 0;
     this._setMapRubber(rubberX, rubberY, false);
     e.preventDefault();
