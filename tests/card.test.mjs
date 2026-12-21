@@ -68,8 +68,8 @@ test('consumable glow uses native SVG blur and compact percentage typography', (
   assert.doesNotMatch(SOURCE, /filter:drop-shadow\(0 0 4px/);
 });
 
-test('version is patch release 3.1.81', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.81';/);
+test('version is patch release 3.1.82', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.82';/);
 });
 
 
@@ -388,6 +388,26 @@ test('Water tank settings use Removed without a placeholder dash', () => {
   assert.match(html, /Water tank/);
   assert.match(html, /<small class="water-tank-state" style="color:var\(--bad\)">Removed<\/small>/);
   assert.doesNotMatch(html, /class="water-tank-state"[^>]*>—<\/small>/);
+});
+
+
+test('Settings map card is labeled Refresh map and shows Last updated inline', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._cfg = { language: 'en' };
+  card._hass = { language: 'en', states: {} };
+  card._ents = { b_refresh_map: 'button.refresh_map', map_updated: 'sensor.map_updated' };
+  card._ui = { mapBusy: false };
+  card._v = (key) => key === 'map_updated' ? new Date(Date.now() - 60000).toISOString() : null;
+  card._s = (key) => key === 'b_refresh_map' ? { state: 'off' } : undefined;
+  card._ago = () => '1 min ago';
+
+  const html = card._htmlSettings();
+
+  assert.match(html, /<b>Refresh map<\/b>/);
+  assert.match(html, /<small>Last updated 1 min ago<\/small>/);
+  assert.doesNotMatch(html, /Map diagnostics/);
+  assert.doesNotMatch(html, /<div class="kv"><span>Last updated<\/span>/);
 });
 
 test('settings expose refresh map but no regeneration action', () => {

@@ -241,7 +241,7 @@ v3.1.27
 • Keeps stale raster PATH hidden once shared trail mode has started.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.81';
+const CARD_VERSION = '3.1.82';
 
 const HDR_H = 114;
 const TABS_H = 42;
@@ -1252,15 +1252,14 @@ class DreameMc1808Card extends HTMLElement {
       mapCard = card('mdi:content-save-cog-outline', this.t('save_map'), this.t('save_map_hint'),
         `<button class="tg ${sm.state === 'on' ? 'on' : ''}" data-a="toggle" data-v="save_map" role="switch" aria-checked="${sm.state === 'on'}"></button>`);
     }
+    const lastUpdated = upd ? `${this.t('last_updated')} ${this._ago(upd)}` : this.t('last_updated');
     const diag = `<div class="card">
       <div class="li"><div class="ico"><ha-icon icon="mdi:map-clock-outline"></ha-icon></div>
-        <div class="txt"><b>${esc(this.t('map_diag'))}</b><small>${esc(this.t('refresh_map'))}</small></div>
+        <div class="txt"><b>${esc(this.t('refresh_map'))}</b><small>${esc(lastUpdated)}</small></div>
         <div class="icon-actions">
           <button class="iconbtn ${this._ui.mapBusy ? 'spin' : ''}" style="color:var(--acc);background:color-mix(in srgb,var(--acc) 14%,transparent)" data-a="refresh_map" ${canRefresh ? '' : 'disabled'} title="${esc(this.t('refresh_map'))}"><ha-icon icon="mdi:refresh"></ha-icon></button>
         </div></div>
-      <div style="margin-top:10px">
-        <div class="kv"><span>${this.t('last_updated')}</span><b>${upd ? esc(this._ago(upd)) : '—'}</b></div>
-      </div></div>`;
+    </div>`;
     return `<div class="grid g2">${waterTankCard}${quiet}${sound}${mapCard}${diag}</div>`;
   }
 
