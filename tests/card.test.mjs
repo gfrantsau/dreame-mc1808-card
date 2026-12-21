@@ -68,8 +68,8 @@ test('consumable glow uses native SVG blur and compact percentage typography', (
   assert.doesNotMatch(SOURCE, /filter:drop-shadow\(0 0 4px/);
 });
 
-test('version is patch release 3.1.89', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.89';/);
+test('version is patch release 3.1.90', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.90';/);
 });
 
 
@@ -308,11 +308,12 @@ test('Passes use the Water-style segmented container with x1 x2 x3 options', () 
   assert.equal(card._ui.roomRep, 3);
 
   card._ui.mode = 'all';
-  card._ui.roomRep = 2;
+  card._ui.roomRep = 3;
   const allHtml = card._htmlRepeats();
-  assert.match(allHtml, /data-a="rep" data-v="1" disabled/);
-  assert.match(allHtml, /class="on"[^>]*data-a="rep" data-v="2" disabled/);
+  assert.match(allHtml, /class="on"[^>]*data-a="rep" data-v="1" disabled/);
+  assert.match(allHtml, /data-a="rep" data-v="2" disabled/);
   assert.match(allHtml, /data-a="rep" data-v="3" disabled/);
+  assert.doesNotMatch(allHtml, /class="on"[^>]*data-a="rep" data-v="[23]" disabled/);
 });
 test('Passes control no longer shows the Rooms & zones hint', () => {
   const { Card } = loadCardClass();
