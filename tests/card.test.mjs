@@ -68,8 +68,8 @@ test('consumable glow uses native SVG blur and compact percentage typography', (
   assert.doesNotMatch(SOURCE, /filter:drop-shadow\(0 0 4px/);
 });
 
-test('version is patch release 3.1.85', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.85';/);
+test('version is patch release 3.1.86', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.86';/);
 });
 
 
@@ -464,6 +464,74 @@ test('locking map controls preserves the current scroll position', () => {
   assert.equal(newViewport.scrollLeft, 147);
   assert.equal(newViewport.scrollTop, 93);
 });
+
+
+test('switching Rooms, All and Zone preserves the current scroll position', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._ui = { mode: 'all', mapToolsOpen: true, mapZoom: 2 };
+  card._map = { crop: { x: 0, y: 0, w: 100, h: 100 } };
+  const oldViewport = { scrollLeft: 147, scrollTop: 93, scrollWidth: 1000, scrollHeight: 700, clientWidth: 400, clientHeight: 300 };
+  const newViewport = { scrollLeft: 0, scrollTop: 0, scrollWidth: 1000, scrollHeight: 700, clientWidth: 400, clientHeight: 300 };
+
+  card.shadowRoot = {
+    getElementById: (id) => id === 'mapviewport' ? oldViewport : null,
+  };
+  card._render = () => {
+    card.shadowRoot.getElementById = (id) => id === 'mapviewport' ? oldViewport : null;
+  };
+  card._buildMapDom = () => {
+    card.shadowRoot.getElementById = (id) => id === 'mapviewport' ? newViewport : null;
+  };
+  card._scheduleCompose = () => {};
+  card._paintOverlay = () => {};
+
+  for (const mode of ['rooms', 'all', 'zone']) {
+    card._onClick({
+      target: {
+        closest: () => ({ tagName: 'BUTTON', dataset: { a: 'mode', v: mode } }),
+      },
+    });
+    assert.equal(card._ui.mode, mode);
+    assert.equal(newViewport.scrollLeft, 147);
+    assert.equal(newViewport.scrollTop, 93);
+    newViewport.scrollLeft = 0;
+    newViewport.scrollTop = 0;
+  }
+});
+
+
+test('map gestures are gated by the lock state', () => {
+  assert.match(SOURCE, /\.mapviewport\.unlocked\{overflow:auto;overscroll-behavior:contain\}/);
+  assert.match(SOURCE, /\.mapviewport\{[^}]*overflow:hidden;overscroll-behavior:auto/);
+  assert.match(SOURCE, /\.mapviewport\.unlocked\.zoomed\{touch-action:none;cursor:grab\}/);
+  assert.match(SOURCE, /viewport\.classList\.toggle\('unlocked', unlocked\)/);
+  assert.match(SOURCE, /if \(!unlocked\) return;/);
+});
+
+
+test('locked map swipes do not start a map pan gesture', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  card._ui = { mapToolsOpen: false, mode: 'all', mapZoom: 2 };
+  card._map = { crop: { x: 0, y: 0, w: 100, h: 100 } };
+  const viewport = { setPointerCapture() {} };
+  card.shadowRoot = {
+    getElementById: (id) => id === 'mapwrap' ? { getBoundingClientRect: () => ({ left: 0, top: 0, right: 200, bottom: 200 }) } : null,
+  };
+  card._mapInside = () => true;
+  card._mapGestureStart({
+    currentTarget: viewport,
+    pointerType: 'touch',
+    button: 0,
+    pointerId: 1,
+    clientX: 100,
+    clientY: 100,
+    preventDefault() { throw new Error('locked map gesture must not prevent page scrolling'); },
+  });
+  assert.equal(card._mapGesture, undefined);
+});
+
 
 test('map controls use a lock and reveal plus/minus only when unlocked', () => {
   const { Card } = loadCardClass();
