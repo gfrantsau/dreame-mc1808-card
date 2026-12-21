@@ -57,6 +57,9 @@ v3.1.68
 v3.1.67
 • Reuses the integration-persisted robot position when an idle/charging state enters the docked fallback path, so the marker survives a card/page reload.
 
+v3.1.90
+• Keeps Passes fixed at x1 in All mode; Rooms/Zone pass counts are no longer carried into All.
+
 v3.1.89
 • Keeps the configured Passes value highlighted in All mode even though the control is disabled.
 • Release v3.1.89 [release]
@@ -255,7 +258,7 @@ v3.1.27
 • Keeps stale raster PATH hidden once shared trail mode has started.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.89';
+const CARD_VERSION = '3.1.90';
 
 const HDR_H = 114;
 const TABS_H = 42;
@@ -1144,7 +1147,7 @@ class DreameMc1808Card extends HTMLElement {
   _htmlRepeats() {
     const active = this._ui.mode !== 'all';
     const kind = this._ui.mode === 'zone' ? 'zone' : 'rooms';
-    const selected = clamp(this._repeats(kind), 1, 3);
+    const selected = active ? clamp(this._repeats(kind), 1, 3) : 1;
     return `<label>${this.t('repeats')}</label>
       <div class="seg">${[1, 2, 3].map((n) => `<button class="${selected === n ? 'on' : ''}" data-a="rep" data-v="${n}"${active ? '' : ' disabled'}>x${n}</button>`).join('')}</div>`;
   }
