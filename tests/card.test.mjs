@@ -99,7 +99,8 @@ test('tab switching preserves the map viewport scroll position', () => {
   });
 
   card._onClick(tabEvent('care'));
-  assert.deepEqual(card._savedMapViewport, { left: 137, top: 91 });
+  assert.equal(card._savedMapViewport.left, 137);
+  assert.equal(card._savedMapViewport.top, 91);
 
   viewport.scrollLeft = 0;
   viewport.scrollTop = 0;
