@@ -57,6 +57,9 @@ v3.1.68
 v3.1.67
 • Reuses the integration-persisted robot position when an idle/charging state enters the docked fallback path, so the marker survives a card/page reload.
 
+v3.1.87
+• Preserves the map viewport scroll position when switching between Clean, Care, Settings and Control.
+
 v3.1.58
 • Dock now uses the same broom icon as the Clean tab.
 
@@ -245,7 +248,7 @@ v3.1.27
 • Keeps stale raster PATH hidden once shared trail mode has started.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.86';
+const CARD_VERSION = '3.1.87';
 
 const HDR_H = 114;
 const TABS_H = 42;
@@ -2393,12 +2396,20 @@ class DreameMc1808Card extends HTMLElement {
     if (!el || el.tagName === 'INPUT') return;
     const a = el.dataset.a, v = el.dataset.v, ui = this._ui;
     switch (a) {
-      case 'tab':
+      case 'tab': {
+        const savedViewport = ui.tab === 'clean' ? this._captureMapViewport() : null;
+        if (savedViewport) this._savedMapViewport = savedViewport;
         if (ui.tab === 'manual' && v !== 'manual') this._exitRemote();
         ui.tab = v; ui.armed = null;
         this._render();
-        if (v === 'clean' && this._map) { this._buildMapDom(); this._scheduleCompose(); this._paintOverlay(); }
+        if (v === 'clean' && this._map) {
+          this._buildMapDom();
+          this._restoreMapViewport(this._savedMapViewport);
+          this._scheduleCompose();
+          this._paintOverlay();
+        }
         break;
+      }
       case 'mode': {
         const savedViewport = this._captureMapViewport();
         ui.mode = v;
