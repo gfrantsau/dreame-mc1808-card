@@ -68,8 +68,8 @@ test('consumable glow uses native SVG blur and compact percentage typography', (
   assert.doesNotMatch(SOURCE, /filter:drop-shadow\(0 0 4px/);
 });
 
-test('version is patch release 3.1.82', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.82';/);
+test('version is patch release 3.1.83', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.83';/);
 });
 
 
@@ -616,6 +616,44 @@ test('zoom boundary presses keep zoom within the configured range', () => {
   assert.equal(card._ui.mapZoom, 0.7);
 });
 
+test('map rubber-band resistance and snap-back are implemented', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  assert.equal(card._rubberValue(-100) < 0, true);
+  assert.equal(card._rubberValue(100) > 0, true);
+  assert.equal(Math.abs(card._rubberValue(100)) <= 72, true);
+  assert.match(SOURCE, /mapstage\\.rubber-band/);
+  assert.match(SOURCE, /_resetMapRubber\\(false\\)/);
+});
+
+test('zoomed map drag clamps scroll and applies rubber-band at the left edge', () => {
+  const { Card } = loadCardClass();
+  const card = new Card();
+  const stage = { style: {}, classList: { toggle() {}, add() {}, remove() {} } };
+  const viewport = {
+    clientWidth: 300, clientHeight: 200,
+    scrollWidth: 900, scrollHeight: 700,
+    scrollLeft: 0, scrollTop: 0,
+    classList: { add() {}, remove() {} },
+  };
+  card.shadowRoot = {
+    getElementById: (id) => id === 'mapstage' ? stage : id === 'mapviewport' ? viewport : null,
+  };
+  card._mapGesture = { kind: 'pan', pointerId: 1, startX: 100, startY: 100, left: 0, top: 0, moved: true };
+
+  card._mapGestureMove({
+    pointerId: 1,
+    clientX: 180,
+    clientY: 120,
+    currentTarget: viewport,
+    preventDefault() {},
+  });
+
+  assert.equal(viewport.scrollLeft, 0);
+  assert.equal(viewport.scrollTop, 0);
+  assert.equal(card._mapRubber.x > 0, true);
+  assert.equal(card._mapRubber.y > 0, true);
+});
 test('Zone context shows selected state and Clear instead of coordinates', () => {
   const { Card } = loadCardClass();
   const card = new Card();

@@ -241,7 +241,7 @@ v3.1.27
 • Keeps stale raster PATH hidden once shared trail mode has started.
 No build step, no dependencies.
 */
-const CARD_VERSION = '3.1.82';
+const CARD_VERSION = '3.1.83';
 
 const HDR_H = 114;
 const TABS_H = 42;
@@ -558,6 +558,7 @@ ha-icon{--mdc-icon-size:20px;display:inline-flex}
 .maparea::before{content:'';position:absolute;inset:0;pointer-events:none;
   background:radial-gradient(circle at 1px 1px, rgba(255,255,255,.05) 1px, transparent 1.4px) 0 0/18px 18px}
 .mapviewport{position:absolute;inset:0;overflow:auto;overscroll-behavior:contain;user-select:none;-webkit-user-select:none}
+.mapstage.rubber-band{transition:transform 180ms cubic-bezier(.22,.72,.28,1)}
 .mapviewport.zoomed{touch-action:none;cursor:grab}
 .mapviewport.zoomed.dragging{cursor:grabbing}
 .mapviewport.draw{touch-action:none;cursor:crosshair}
@@ -708,7 +709,7 @@ class DreameMc1808Card extends HTMLElement {
     this._visibilityHandler = () => this._handlePageVisibility();
     this._pageHideHandler = () => this._deactivateManualControl();
     this._lastRefs = null;
-    this._dispPos = null; this._posTarget = null; this._posAnim = null; this._posKind = 'none'; this._lastRobotPx = null;
+    this._dispPos = null; this._posTarget = null; this._posAnim = null; this._posKind = 'none'; this._lastRobotPx = null; this._mapRubber = { x: 0, y: 0 }; this._mapRubberTimer = null;
     this._rasterPathCycle = 0; this._rasterPathCycleActive = false; this._rasterPathState = null; this._rasterPathVisible = true; this._rasterPathHideRevision = null; this._rasterPathRevision = null; this._manualRasterPathSuppressed = false; this._mapGesture = null;
     this._lastRobotVac = null;
     this._lastChargerVac = null;
@@ -2103,6 +2104,7 @@ class DreameMc1808Card extends HTMLElement {
     }
 
     if (zoomed) {
+      this._resetMapRubber(true);
       this._mapGesture = {
         kind: mode === 'rooms' ? 'room-or-pan' : 'pan',
         pointerId: e.pointerId,
@@ -2145,8 +2147,26 @@ class DreameMc1808Card extends HTMLElement {
     }
     if (g.kind !== 'pan') return;
 
-    viewport.scrollLeft = g.left - dx;
-    viewport.scrollTop = g.top - dy;
+    const maxLeft = Math.max(0, viewport.scrollWidth - viewport.clientWidth);
+    const maxTop = Math.max(0, viewport.scrollHeight - viewport.clientHeight);
+    const rawLeft = g.left - dx;
+    const rawTop = g.top - dy;
+    const nextLeft = clamp(rawLeft, 0, maxLeft);
+    const nextTop = clamp(rawTop, 0, maxTop);
+    viewport.scrollLeft = nextLeft;
+    viewport.scrollTop = nextTop;
+
+    const rubberX = rawLeft < 0
+      ? this._rubberValue(rawLeft)
+      : rawLeft > maxLeft
+        ? this._rubberValue(rawLeft - maxLeft)
+        : 0;
+    const rubberY = rawTop < 0
+      ? this._rubberValue(rawTop)
+      : rawTop > maxTop
+        ? this._rubberValue(rawTop - maxTop)
+        : 0;
+    this._setMapRubber(rubberX, rubberY, false);
     e.preventDefault();
   }
 
@@ -2158,6 +2178,7 @@ class DreameMc1808Card extends HTMLElement {
     viewport.releasePointerCapture?.(e.pointerId);
     viewport.classList.remove('dragging');
     this._mapGesture = null;
+    this._resetMapRubber(false);
 
     if (cancelled) {
       if (g.kind === 'zone') {
@@ -2196,6 +2217,53 @@ class DreameMc1808Card extends HTMLElement {
     }
   }
 
+  _rubberValue(delta) {
+    const sign = delta < 0 ? -1 : 1;
+    const amount = Math.min(72, Math.pow(Math.abs(delta), 0.78) * 1.65);
+    return sign * amount;
+  }
+
+  _setMapRubber(x, y, animate) {
+    const stage = this.shadowRoot?.getElementById('mapstage');
+    if (!stage) return;
+    if (this._mapRubberTimer) {
+      clearTimeout(this._mapRubberTimer);
+      this._mapRubberTimer = null;
+    }
+    const tx = Number.isFinite(x) ? x : 0;
+    const ty = Number.isFinite(y) ? y : 0;
+    this._mapRubber = { x: tx, y: ty };
+    stage.classList.toggle('rubber-band', !!animate);
+    stage.style.transform = (tx || ty) ? 'translate3d(' + tx + 'px, ' + ty + 'px, 0)' : '';
+    if (animate) {
+      this._mapRubberTimer = setTimeout(() => {
+        stage.classList.remove('rubber-band');
+        stage.style.transform = '';
+        this._mapRubber = { x: 0, y: 0 };
+        this._mapRubberTimer = null;
+      }, 190);
+    }
+  }
+
+  _resetMapRubber(instant = false) {
+    if (instant) {
+      const stage = this.shadowRoot?.getElementById('mapstage');
+      if (this._mapRubberTimer) {
+        clearTimeout(this._mapRubberTimer);
+        this._mapRubberTimer = null;
+      }
+      if (!stage) {
+        this._mapRubber = { x: 0, y: 0 };
+        return;
+      }
+      stage.classList.remove('rubber-band');
+      stage.style.transform = '';
+      this._mapRubber = { x: 0, y: 0 };
+      return;
+    }
+    if (!this._mapRubber.x && !this._mapRubber.y) return;
+    this._setMapRubber(0, 0, true);
+  }
   _fitMapWrap() {
     const area = this.shadowRoot.getElementById('maparea');
     const viewport = this.shadowRoot.getElementById('mapviewport');
