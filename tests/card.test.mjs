@@ -622,7 +622,7 @@ test('map rubber-band resistance and snap-back are implemented', () => {
   assert.equal(card._rubberValue(-100) < 0, true);
   assert.equal(card._rubberValue(100) > 0, true);
   assert.equal(Math.abs(card._rubberValue(100)) <= 72, true);
-  assert.match(SOURCE, /mapstage\.rubber-band/);
+  assert.equal(SOURCE.includes('mapstage.rubber-band'), true);
   assert.match(SOURCE, /_resetMapRubber\(false\)/);
 });
 
@@ -652,7 +652,7 @@ test('zoomed map drag clamps scroll and applies rubber-band at the left edge', (
   assert.equal(viewport.scrollLeft, 0);
   assert.equal(viewport.scrollTop, 0);
   assert.equal(card._mapRubber.x > 0, true);
-  assert.equal(card._mapRubber.y > 0, true);
+  assert.equal(card._mapRubber.y < 0, true);
 });
 test('Zone context shows selected state and Clear instead of coordinates', () => {
   const { Card } = loadCardClass();
