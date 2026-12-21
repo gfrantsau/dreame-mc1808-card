@@ -468,35 +468,49 @@ test('locking map controls preserves the current scroll position', () => {
 
 test('switching Rooms, All and Zone preserves the current scroll position', () => {
   const { Card } = loadCardClass();
-  const card = new Card();
-  card._ui = { mode: 'all', mapToolsOpen: true, mapZoom: 2 };
-  card._map = { crop: { x: 0, y: 0, w: 100, h: 100 } };
-  const oldViewport = { scrollLeft: 147, scrollTop: 93, scrollWidth: 1000, scrollHeight: 700, clientWidth: 400, clientHeight: 300 };
-  const newViewport = { scrollLeft: 0, scrollTop: 0, scrollWidth: 1000, scrollHeight: 700, clientWidth: 400, clientHeight: 300 };
-
-  card.shadowRoot = {
-    getElementById: (id) => id === 'mapviewport' ? oldViewport : null,
-  };
-  card._render = () => {
-    card.shadowRoot.getElementById = (id) => id === 'mapviewport' ? oldViewport : null;
-  };
-  card._buildMapDom = () => {
-    card.shadowRoot.getElementById = (id) => id === 'mapviewport' ? newViewport : null;
-  };
-  card._scheduleCompose = () => {};
-  card._paintOverlay = () => {};
 
   for (const mode of ['rooms', 'all', 'zone']) {
+    const card = new Card();
+    card._ui = { mode: 'all', mapToolsOpen: true, mapZoom: 2 };
+    card._map = { crop: { x: 0, y: 0, w: 100, h: 100 } };
+
+    let currentViewport = {
+      scrollLeft: 147,
+      scrollTop: 93,
+      scrollWidth: 1000,
+      scrollHeight: 700,
+      clientWidth: 400,
+      clientHeight: 300,
+    };
+    const nextViewport = {
+      scrollLeft: 0,
+      scrollTop: 0,
+      scrollWidth: 1000,
+      scrollHeight: 700,
+      clientWidth: 400,
+      clientHeight: 300,
+    };
+
+    card.shadowRoot = {
+      getElementById: (id) => id === 'mapviewport' ? currentViewport : null,
+    };
+    card._render = () => {};
+    card._buildMapDom = () => {
+      currentViewport = nextViewport;
+      card.shadowRoot.getElementById = (id) => id === 'mapviewport' ? currentViewport : null;
+    };
+    card._scheduleCompose = () => {};
+    card._paintOverlay = () => {};
+
     card._onClick({
       target: {
         closest: () => ({ tagName: 'BUTTON', dataset: { a: 'mode', v: mode } }),
       },
     });
+
     assert.equal(card._ui.mode, mode);
-    assert.equal(newViewport.scrollLeft, 147);
-    assert.equal(newViewport.scrollTop, 93);
-    newViewport.scrollLeft = 0;
-    newViewport.scrollTop = 0;
+    assert.equal(currentViewport.scrollLeft, 147);
+    assert.equal(currentViewport.scrollTop, 93);
   }
 });
 
@@ -529,7 +543,7 @@ test('locked map swipes do not start a map pan gesture', () => {
     clientY: 100,
     preventDefault() { throw new Error('locked map gesture must not prevent page scrolling'); },
   });
-  assert.equal(card._mapGesture, undefined);
+  assert.equal(card._mapGesture, null);
 });
 
 
@@ -1636,7 +1650,7 @@ test('map badge stays hidden while charging even when the previous DOM showed Li
 test('map gesture controller pans only when zoomed and keeps interaction state coherent', () => {
   const { Card } = loadCardClass();
   const card = new Card();
-  card._ui = { mapZoom: 1.5, mode: 'all' };
+  card._ui = { mapToolsOpen: true, mapZoom: 1.5, mode: 'all' };
   const classes = new Set();
   const viewport = {
     classList: {
@@ -1667,7 +1681,7 @@ test('map gesture controller pans only when zoomed and keeps interaction state c
 test('room taps and zoomed room panning share one gesture path', () => {
   const { Card } = loadCardClass();
   const card = new Card();
-  card._ui = { mapZoom: 1.5, mode: 'rooms', sel: [] };
+  card._ui = { mapToolsOpen: true, mapZoom: 1.5, mode: 'rooms', sel: [] };
   const classes = new Set();
   const viewport = {
     classList: {
@@ -1703,7 +1717,7 @@ test('room taps and zoomed room panning share one gesture path', () => {
 test('zone drawing is owned by the viewport gesture controller and survives zoomed mode', () => {
   const { Card } = loadCardClass();
   const card = new Card();
-  card._ui = { mapZoom: 1.7, mode: 'zone', zone: null };
+  card._ui = { mapToolsOpen: true, mapZoom: 1.7, mode: 'zone', zone: null };
   const classes = new Set();
   const viewport = {
     classList: {
