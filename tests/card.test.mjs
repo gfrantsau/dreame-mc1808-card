@@ -835,24 +835,22 @@ test('Consumable rings use green, amber and red states with glow', () => {
   assert.match(html, /150 h left/);
 });
 
-test('Map diagnostics only exposes Last updated', () => {
+test('Refresh map Settings card exposes Last updated', () => {
   const { Card } = loadCardClass();
   const card = new Card();
   card._cfg = { language: 'en' };
-  card._hass = { language: 'en' };
+  card._hass = { language: 'en', states: {} };
+  card._ents = { b_refresh_map: 'button.refresh_map', map_updated: 'sensor.map_updated' };
   card._ui = { mapBusy: false };
-  card._ents = { b_refresh_map: 'button.test' };
-  card._s = (key) => key === 'b_refresh_map' ? { state: 'idle' } : null;
-  card._v = (key) => key === 'map_updated' ? '2026-12-19T07:00:00Z' : null;
-  card._ago = () => '1 minute ago';
-  card._rooms = () => [{ id: 1 }, { id: 2 }];
+  card._v = (key) => key === 'map_updated' ? new Date(Date.now() - 60000).toISOString() : null;
+  card._s = (key) => key === 'b_refresh_map' ? { state: 'off' } : undefined;
+  card._ago = () => '1 min ago';
 
   const html = card._htmlSettings();
 
-  assert.match(html, /Map diagnostics/);
-  assert.match(html, /Last updated/);
-  assert.doesNotMatch(html, /<span>rooms<\/span>/i);
-  assert.doesNotMatch(html, /Map error/);
+  assert.match(html, /<b>Refresh map<\/b>/);
+  assert.match(html, /<small>Last updated 1 min ago<\/small>/);
+  assert.doesNotMatch(html, /Map diagnostics/);
 });
 
 test('room entity data supports both array and object forms', () => {
