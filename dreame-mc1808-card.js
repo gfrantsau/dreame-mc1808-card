@@ -59,6 +59,7 @@ v3.1.67
 
 v3.1.90
 • Keeps Passes fixed at x1 in All mode; Rooms/Zone pass counts are no longer carried into All.
+• Release v3.1.90 [release]
 
 v3.1.89
 • Keeps the configured Passes value highlighted in All mode even though the control is disabled.
