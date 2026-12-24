@@ -5,8 +5,6 @@ https://github.com/gfrantsau/dreame-mc1808-card
 
 const CARD_VERSION = '3.1.91';
 
-const CARD_VERSION = '3.1.90';
-
 const HDR_H = 114;
 const TABS_H = 42;
 const CLEAN_FIXED = 384;
