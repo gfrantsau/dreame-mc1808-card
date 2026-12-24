@@ -68,8 +68,8 @@ test('consumable glow uses native SVG blur and compact percentage typography', (
   assert.doesNotMatch(SOURCE, /filter:drop-shadow\(0 0 4px/);
 });
 
-test('version is patch release 3.1.90', () => {
-  assert.match(SOURCE, /const CARD_VERSION = '3.1.90';/);
+test('version is patch release 3.1.91', () => {
+  assert.match(SOURCE, /const CARD_VERSION = '3.1.91';/);
 });
 
 
@@ -1140,39 +1140,27 @@ test('map path detection uses the parser PATH color and ignores bright wall pixe
 
 
 
-test('release workflow normalizes an optional v prefix for manual dispatch', () => {
+test('release workflow publishes from main and supports manual dispatch', () => {
   const workflow = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'release.yml'), 'utf8');
 
-  assert.ok(workflow.includes('raw_version="$INPUT_VERSION"'));
-  assert.ok(workflow.includes('version="${raw_version#v}"'));
-  assert.ok(workflow.includes('tag="v$version"'));
-  assert.doesNotMatch(workflow, /version="\$INPUT_VERSION"\n\s*tag="v\$version"/);
-});
-
-test('release workflow uses guarded release-branch pushes or manual dispatch', () => {
-  const workflow = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'release.yml'), 'utf8');
-
-  assert.doesNotMatch(workflow, /\n\s*create:\s*$/m);
-  assert.match(workflow, /\n\s*push:\n/);
-  assert.ok(workflow.includes("github.event_name == 'push'"));
-  assert.doesNotMatch(workflow, /github\.event_name == 'create'/);
-  assert.ok(workflow.includes("startsWith(github.ref_name, 'release/v')"));
+  assert.match(workflow, /push:\n\s+branches:\n\s+- main/);
+  assert.ok(workflow.includes('workflow_dispatch:'));
+  assert.ok(workflow.includes("github.event_name == 'workflow_dispatch'"));
   assert.ok(workflow.includes("contains(github.event.head_commit.message, '[release]')"));
+  assert.ok(workflow.includes("require('./package.json').version"));
+  assert.ok(workflow.includes('if [ "$version" != "$card_version" ]'));
+  assert.doesNotMatch(workflow, /release\/v\*/);
+  assert.doesNotMatch(workflow, /Delete temporary release branch/);
   assert.ok(workflow.includes('gh release create "$TAG_NAME"'));
-  assert.ok(workflow.includes('--target "$TARGET_SHA"'));
-  assert.ok(workflow.includes('TARGET_SHA="$(git rev-parse HEAD)"'));
-  assert.doesNotMatch(workflow, /tags:\s*\n\s*- 'v\*'/);
-  assert.match(workflow, /Delete temporary release branch[\s\S]*github\.event_name == 'push'/);
+  assert.ok(workflow.includes('--target "$GITHUB_SHA"'));
 });
 
-test('release workflow is idempotent when duplicate runs race on the same release', () => {
+test('release workflow is idempotent when the release already exists', () => {
   const workflow = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'release.yml'), 'utf8');
 
-  assert.match(workflow, /if gh release create "\$TAG_NAME"/);
-  assert.match(workflow, /elif gh release view "\$TAG_NAME"/);
-  assert.match(workflow, /Release \$TAG_NAME was already created by another workflow run/);
-  assert.match(workflow, /gh api --method DELETE "repos\/\$REPOSITORY\/git\/refs\/heads\/\$BRANCH_NAME"/);
-  assert.match(workflow, /already deleted by another workflow run/);
+  assert.match(workflow, /if gh release view "\$TAG_NAME"/);
+  assert.match(workflow, /Release \$TAG_NAME already exists/);
+  assert.match(workflow, /gh release create "\$TAG_NAME"/);
 });
 
 

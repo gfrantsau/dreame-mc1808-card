@@ -1,30 +1,33 @@
 # Dreame MC1808 Card
 
-[![hacs_badge](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://github.com/hacs/integration)
+[![HACS](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://github.com/hacs/integration)
+[![Latest release](https://img.shields.io/github/v/release/gfrantsau/dreame-mc1808-card?sort=semver)](https://github.com/gfrantsau/dreame-mc1808-card/releases)
 
-Custom Lovelace card for Home Assistant to control the **Dreame MC1808** robot vacuum
-(integration: «Dreame MC1808 Local»).
+Custom Lovelace card for Home Assistant to control the **Dreame MC1808** robot vacuum with the **Dreame MC1808 Local** integration.
 
-## Features / Возможности
+## Features
 
-- Automatic discovery of the Dreame MC1808 vacuum and its related entities
-- 4 tabs: Cleaning / Care / Settings / Control (Уборка / Уход / Настройки / Управление)
-- Interactive SVG room map with robot position auto-calibration
-- Room selection and cleaning zone drawing
+- Automatic discovery of the Dreame MC1808 vacuum and related entities
+- Four tabs: Clean, Care, Settings and Control
+- Interactive room map with room selection and zone drawing
+- Live robot position with persistent fallback handling
 - RU / EN localization
-- Native Home Assistant visual configuration editor (ha-form)
+- Native Home Assistant visual configuration editor
+- Water tank state handling and water-level control
+- Touch-friendly map zoom, pan and gesture handling
 
-## Installation (HACS)
+## Installation
+
+### HACS
 
 1. Open **HACS → Frontend → ⋮ → Custom repositories**
-2. Add this repository URL, category: **Frontend**
-3. Search for **Dreame MC1808 Card** and press **Install**
-4. Reload the browser / clear the Lovelace cache
+2. Add this repository URL and select **Frontend**
+3. Search for **Dreame MC1808 Card** and install it
+4. Reload the browser or clear the Lovelace cache
 
-### Manual installation
+### Manual
 
-Download `dreame-mc1808-card.js` and place it into
-`config/www/`, then add to your Lovelace resources:
+Download `dreame-mc1808-card.js`, place it in `config/www/`, then add it as a module resource:
 
 ```yaml
 url: /local/dreame-mc1808-card.js
@@ -33,8 +36,7 @@ type: module
 
 ## Configuration
 
-The card can discover the Dreame MC1808 automatically. An explicit vacuum entity may
-also be provided.
+The card can automatically discover the Dreame MC1808 vacuum. An explicit vacuum entity can also be supplied.
 
 Minimal:
 
@@ -42,7 +44,7 @@ Minimal:
 type: custom:dreame-mc1808-card
 ```
 
-Explicit entity and options:
+With options:
 
 ```yaml
 type: custom:dreame-mc1808-card
@@ -54,25 +56,43 @@ show_manual: true
 map_height: 240
 ```
 
-Supported card options are `entity`, `name`, `language`, `default_tab`,
-`show_manual`, `map_height`, and the advanced `entities` overrides.
+Supported options are:
+
+- `entity`
+- `name`
+- `language`
+- `default_tab`
+- `show_manual`
+- `map_height`
+- advanced `entities` overrides
 
 Card type: `custom:dreame-mc1808-card`
 
-## Tests
+## Development
 
-The repository uses Node.js built-in `node:test` with no third-party test
-dependencies. Run locally with:
+The project uses Node.js built-in `node:test` and has no third-party runtime dependencies.
+
+Run the full test suite locally:
 
 ```bash
 npm test
 ```
 
-The GitHub Actions test workflow also runs `node --check dreame-mc1808-card.js`
-and the full test suite on pushes and pull requests.
+The CI workflow also runs `node --check dreame-mc1808-card.js`.
 
-## Updating
+## Releases
 
-HACS will show new versions automatically when a GitHub **release** is created
-in this repository. Bump the patch version in `dreame-mc1808-card.js` and create
-a release with the tag equal to the version (e.g. `v3.1.15`).
+Releases are published from `main`.
+
+A release commit must contain `[release]` in its commit message. GitHub Actions then:
+
+1. validates that `package.json` and `CARD_VERSION` contain the same version
+2. runs the complete test suite
+3. verifies the matching `CHANGELOG.md` section
+4. creates the corresponding GitHub release tag
+
+Temporary `release/v*` branches are not used.
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md) for the complete release history.
